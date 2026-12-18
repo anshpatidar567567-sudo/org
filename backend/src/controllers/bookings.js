@@ -67,10 +67,21 @@ export async function createBooking(req, res) {
   try {
     await session.withTransaction(async () => {
       const event = await reserveEvent(session, req.body.eventId, req.body.quantity);
-      if (event.price < 1) {
+      const personPrice = event.pricePerPerson ?? (event.ticketUnit === "per_person" ? event.price : undefined);
+      const couplePrice = event.pricePerCouple ?? (event.ticketUnit === "per_couple" ? event.price : undefined);
+      const availableUnits = [
+        ...(personPrice !== undefined ? ["per_person"] : []),
+        ...(couplePrice !== undefined ? ["per_couple"] : []),
+      ];
+      const ticketUnit = req.body.ticketUnit || (availableUnits.length === 1 ? availableUnits[0] : undefined);
+      if (!ticketUnit || !availableUnits.includes(ticketUnit)) {
+        throw new ApiError(409, "TICKET_UNIT_REQUIRED", "Choose an available ticket unit for this event.");
+      }
+      const unitPrice = ticketUnit === "per_couple" ? couplePrice : personPrice;
+      if (!unitPrice || unitPrice < 1) {
         throw new ApiError(409, "PAID_PRICE_REQUIRED", "Online payment requires the event to have a price of at least ₹1.");
       }
-      const subtotal = event.price * req.body.quantity;
+      const subtotal = unitPrice * req.body.quantity;
       const platformFee = Math.round(subtotal * 0.05);
       const [created] = await Booking.create(
         [{
@@ -78,7 +89,7 @@ export async function createBooking(req, res) {
           userId: req.user.id,
           eventId: event.id,
           quantity: req.body.quantity,
-          unitPrice: event.price,
+          unitPrice,
           subtotal,
           platformFee,
           totalAmount: subtotal + platformFee,

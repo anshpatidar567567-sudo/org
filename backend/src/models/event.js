@@ -1,6 +1,6 @@
 import mongoose from "mongoose";
 
-export const EVENT_CATEGORIES = ["Couples", "Singles Meetup", "Close Circle"];
+export const EVENT_CATEGORIES = ["All", "Couples", "Singles Meetup", "Close Circle"];
 
 const eventSchema = new mongoose.Schema(
   {
@@ -13,8 +13,10 @@ const eventSchema = new mongoose.Schema(
     startsAt: { type: Date, required: true },
     endsAt: { type: Date, required: true },
     timeZone: { type: String, required: true, default: "Asia/Kolkata" },
-    price: { type: Number, required: true, min: 1, max: 10000000 },
-    ticketUnit: { type: String, enum: ["per_person", "per_couple"], required: true },
+    price: { type: Number, min: 1, max: 10000000 },
+    ticketUnit: { type: String, enum: ["per_person", "per_couple"] },
+    pricePerPerson: { type: Number, min: 1, max: 10000000 },
+    pricePerCouple: { type: Number, min: 1, max: 10000000 },
     maxPerBooking: { type: Number, required: true, min: 1, max: 20 },
     capacity: { type: Number, required: true, min: 1, max: 100000 },
     reservedCount: { type: Number, required: true, min: 0, default: 0 },
@@ -50,6 +52,11 @@ eventSchema.pre("validate", function validateDates() {
   }
   if (this.capacity !== undefined && this.reservedCount > this.capacity) {
     this.invalidate("capacity", "Capacity cannot be below the number of reserved passes.");
+  }
+  const hasNewPrice = this.pricePerPerson !== undefined || this.pricePerCouple !== undefined;
+  const hasLegacyPrice = this.price !== undefined && this.ticketUnit !== undefined;
+  if (!hasNewPrice && !hasLegacyPrice) {
+    this.invalidate("price", "At least one price for per person or per couple is required.");
   }
 });
 

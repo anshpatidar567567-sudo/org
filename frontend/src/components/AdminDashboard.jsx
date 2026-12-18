@@ -12,8 +12,8 @@ const emptyForm = {
   startsAt: "",
   endsAt: "",
   timeZone: "Asia/Kolkata",
-  price: "",
-  ticketUnit: "per_person",
+  pricePerPerson: "",
+  pricePerCouple: "",
   maxPerBooking: "",
   capacity: "",
   status: "draft",
@@ -121,6 +121,14 @@ export default function AdminDashboard({ request, refreshPublicEvents, onConfirm
 
   async function saveEvent(event) {
     event.preventDefault();
+    if (!form.pricePerPerson && !form.pricePerCouple) {
+      onNotify("Per person ya per couple me se kam se kam ek price add karein.");
+      return;
+    }
+    const pricePerPerson = form.pricePerPerson ? Number(form.pricePerPerson) : undefined;
+    const pricePerCouple = form.pricePerCouple ? Number(form.pricePerCouple) : undefined;
+    const legacyPrice = pricePerPerson ?? pricePerCouple;
+    const legacyTicketUnit = pricePerPerson !== undefined ? "per_person" : "per_couple";
     const payload = {
       title: form.title,
       category: form.category,
@@ -131,8 +139,10 @@ export default function AdminDashboard({ request, refreshPublicEvents, onConfirm
       startsAt: new Date(form.startsAt).toISOString(),
       endsAt: new Date(form.endsAt).toISOString(),
       timeZone: form.timeZone,
-      price: Number(form.price),
-      ticketUnit: form.ticketUnit,
+      price: legacyPrice,
+      ticketUnit: legacyTicketUnit,
+      pricePerPerson,
+      pricePerCouple,
       maxPerBooking: Number(form.maxPerBooking),
       capacity: Number(form.capacity),
       status: form.status,
@@ -164,6 +174,10 @@ export default function AdminDashboard({ request, refreshPublicEvents, onConfirm
         eventId: data._id,
         startsAt: dateTimeLocalValue(data.startsAt),
         endsAt: dateTimeLocalValue(data.endsAt),
+        pricePerPerson: data.pricePerPerson
+          ?? (data.ticketUnit === "per_person" ? data.price : "") ,
+        pricePerCouple: data.pricePerCouple
+          ?? (data.ticketUnit === "per_couple" ? data.price : ""),
         images: [0, 1, 2].map((index) => data.images?.[index] || ""),
       });
       setFormOpen(true);
@@ -263,7 +277,7 @@ export default function AdminDashboard({ request, refreshPublicEvents, onConfirm
             <div className="two">
               <Field label="Category">
                 <select className="field" name="category" value={form.category} onChange={(event) => updateField("category", event.target.value)} required>
-                  <option>Couples</option><option>Singles Meetup</option><option>Close Circle</option>
+                  <option>All</option><option>Couples</option><option>Singles Meetup</option><option>Close Circle</option>
                 </select>
               </Field>
               <Field label="City">
@@ -297,15 +311,14 @@ export default function AdminDashboard({ request, refreshPublicEvents, onConfirm
               </Field>
             </div>
             <div className="two">
-              <Field label="Price (₹)">
-                <input className="field" type="number" min={1} step={1} value={form.price} onChange={(event) => updateField("price", event.target.value)} required />
+              <Field label="Price per person (₹)">
+                <input className="field" type="number" min={1} step={1} value={form.pricePerPerson} onChange={(event) => updateField("pricePerPerson", event.target.value)} />
               </Field>
-              <Field label="Ticket unit">
-                <select className="field" value={form.ticketUnit} onChange={(event) => updateField("ticketUnit", event.target.value)}>
-                  <option value="per_person">Per person</option><option value="per_couple">Per couple</option>
-                </select>
+              <Field label="Price per couple (₹)">
+                <input className="field" type="number" min={1} step={1} value={form.pricePerCouple} onChange={(event) => updateField("pricePerCouple", event.target.value)} />
               </Field>
             </div>
+            <p className="meta">Per person aur per couple me se kam se kam ek price compulsory hai.</p>
             <div className="two">
               <Field label="Max per booking">
                 <input className="field" type="number" min={1} max={20} value={form.maxPerBooking} onChange={(event) => updateField("maxPerBooking", event.target.value)} required />
@@ -333,7 +346,17 @@ export default function AdminDashboard({ request, refreshPublicEvents, onConfirm
             <div className="admin-item" key={event._id}>
               <div className="row"><b>{event.title}</b><span className="status">{event.status}</span></div>
               <p>{event.city}{event.area ? ` · ${event.area}` : ""} · {event.category} · {eventDateTime(event)}</p>
-              <p>{event.venue} · {rupees(event.price)} · {event.reservedCount}/{event.capacity} reserved</p>
+              <p>
+                {event.venue} · {
+                  event.pricePerPerson
+                    ? `Person ${rupees(event.pricePerPerson)}`
+                    : event.pricePerCouple
+                      ? `Couple ${rupees(event.pricePerCouple)}`
+                      : rupees(event.price)
+                }{event.pricePerPerson && event.pricePerCouple
+                  ? ` · Couple ${rupees(event.pricePerCouple)}`
+                  : ""} · {event.reservedCount}/{event.capacity} reserved
+              </p>
               <div className="admin-actions">
                 <button type="button" onClick={() => editEvent(event._id)}>Edit</button>
                 <button className="danger" type="button" data-event-id={event._id} onClick={deleteEvent}>Delete</button>

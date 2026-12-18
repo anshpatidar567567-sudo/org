@@ -31,6 +31,7 @@ export default function App() {
   const [underAge, setUnderAge] = useState(false);
   const [selectedEvent, setSelectedEvent] = useState(null);
   const [quantity, setQuantity] = useState(1);
+  const [ticketUnit, setTicketUnit] = useState("per_person");
   const [paymentBusy, setPaymentBusy] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
   const [authMode, setAuthMode] = useState("login");
@@ -117,6 +118,11 @@ export default function App() {
         setActiveView("home");
         setSelectedEvent(event);
         setQuantity(1);
+        setTicketUnit(
+          (event.pricePerPerson != null || event.ticketUnit === "per_person")
+            ? "per_person"
+            : "per_couple",
+        );
       }
     };
 
@@ -180,7 +186,7 @@ export default function App() {
     () => events.filter((event) =>
       new Date(event.startsAt).getTime() > eventListTime
       &&
-      (category === "All" || event.category === category)
+      (category === "All" || event.category === "All" || event.category === category)
       && (city === "All" || event.city === city)),
     [category, city, eventListTime, events],
   );
@@ -238,6 +244,11 @@ export default function App() {
   const selectEvent = (event) => {
     setSelectedEvent(event);
     setQuantity(1);
+    setTicketUnit(
+      (event.pricePerPerson != null || event.ticketUnit === "per_person")
+        ? "per_person"
+        : "per_couple",
+    );
     const url = new URL(window.location.href);
     url.searchParams.set("event", event._id);
     window.history.pushState({}, "", url);
@@ -267,7 +278,7 @@ export default function App() {
       const eventTitle = selectedEvent.title;
       const result = await request("/api/bookings", {
         method: "POST",
-        body: JSON.stringify({ eventId: selectedEvent._id, quantity }),
+        body: JSON.stringify({ eventId: selectedEvent._id, quantity, ticketUnit }),
       });
       await loadEvents();
       setSelectedEvent(null);
@@ -453,6 +464,8 @@ export default function App() {
         busy={paymentBusy}
         onClose={closeEvent}
         onQuantityChange={setQuantity}
+        ticketUnit={ticketUnit}
+        onTicketUnitChange={setTicketUnit}
         onBook={createBooking}
       />
       {authOpen && (

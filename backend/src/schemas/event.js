@@ -11,8 +11,10 @@ const eventFields = {
   startsAt: z.coerce.date(),
   endsAt: z.coerce.date(),
   timeZone: z.string().trim().min(1).max(80),
-  price: z.number().int().min(1).max(10000000),
-  ticketUnit: z.enum(["per_person", "per_couple"]),
+  price: z.number().int().min(1).max(10000000).optional(),
+  ticketUnit: z.enum(["per_person", "per_couple"]).optional(),
+  pricePerPerson: z.number().int().min(1).max(10000000).optional(),
+  pricePerCouple: z.number().int().min(1).max(10000000).optional(),
   maxPerBooking: z.number().int().min(1).max(20),
   capacity: z.number().int().min(1).max(100000),
   status: z.enum(["draft", "published", "cancelled"]),
@@ -34,6 +36,11 @@ export const createEventSchema = z.object({
 }).refine(
   (event) => event.endsAt > event.startsAt,
   { path: ["endsAt"], message: "Event end must be after its start." },
+).refine(
+  (event) => event.pricePerPerson !== undefined
+    || event.pricePerCouple !== undefined
+    || (event.price !== undefined && event.ticketUnit !== undefined),
+  { path: ["pricePerPerson"], message: "Add at least one price: per person or per couple." },
 );
 
 export const updateEventSchema = z.object(
