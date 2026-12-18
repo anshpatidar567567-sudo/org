@@ -303,14 +303,18 @@ export default function App() {
     <>
       {gateOpen && (
         <div id="gate">
-          <BrandLogo />
-          <h1>Only adults. <em style={{ color: "var(--gold)" }}>Only secret.</em></h1>
-          <p className="sub">
-            {underAge
-              ? "Access is restricted to members aged 21 and above."
-              : "An exclusive, invite-only platform for members aged 21 and above. Valid ID and an invitation pass are required for entry."}
-          </p>
-          {!underAge && <button className="cta" type="button" onClick={confirmAge}>I AM 21 OR OLDER</button>}
+          <div className="gate-art" aria-hidden="true">
+            <img src="/image/confirmation.png" alt="" />
+          </div>
+          <div className="gate-content">
+            <h1>Only adults. <em style={{ color: "var(--gold)" }}>Only secret.</em></h1>
+            <p className="sub">
+              {underAge
+                ? "Access is restricted to members aged 21 and above."
+                : "An exclusive, invite-only platform for members aged 21 and above. Valid ID and an invitation pass are required for entry."}
+            </p>
+            {!underAge && <button className="cta" type="button" onClick={confirmAge}>I AM 21 OR OLDER</button>}
+          </div>
           {!underAge && <button className="ghost" type="button" onClick={() => setUnderAge(true)}>I AM UNDER 21</button>}
         </div>
       )}
