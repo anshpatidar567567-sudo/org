@@ -5,8 +5,8 @@ import User from "../models/user.js";
 import { ApiError } from "../utils/api-error.js";
 
 function issueToken(user) {
-  const { JWT_SECRET, JWT_EXPIRES_IN } = getEnv();
-  return jwt.sign({ sub: user.id, role: user.role }, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN });
+  const { JWT_SECRET } = getEnv();
+  return jwt.sign({ sub: user.id, role: user.role }, JWT_SECRET, { expiresIn: "30d" });
 }
 
 function authResponse(user) {

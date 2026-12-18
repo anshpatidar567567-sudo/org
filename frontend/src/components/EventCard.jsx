@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { eventDateTime, rupees } from "../utils.js";
+import { eventDateTime } from "../utils.js";
 import { useBookingAvailability } from "../hooks/use-booking-availability.js";
 
 export default function EventCard({ event, onSelect, onNotify }) {
@@ -30,16 +30,6 @@ export default function EventCard({ event, onSelect, onNotify }) {
     }
   }
 
-  const personPrice = event.pricePerPerson ?? (event.ticketUnit === "per_person" ? event.price : undefined);
-  const couplePrice = event.pricePerCouple ?? (event.ticketUnit === "per_couple" ? event.price : undefined);
-  const priceLabel = personPrice !== undefined && couplePrice !== undefined
-    ? `${rupees(personPrice)} person · ${rupees(couplePrice)} couple`
-    : personPrice !== undefined
-      ? `${rupees(personPrice)} per person`
-      : couplePrice !== undefined
-        ? `${rupees(couplePrice)} per couple`
-        : rupees(event.price);
-
   return (
     <article className="event-card">
       <button className="event-card-main" type="button" onClick={() => onSelect(event)}>
@@ -59,9 +49,6 @@ export default function EventCard({ event, onSelect, onNotify }) {
           </div>
           <p className="desc-preview">{event.description}</p>
           <div className="row price">
-            <div>
-              <b>{priceLabel}</b>
-            </div>
             <span className={`go${canBook ? "" : soldOut ? " sold-out" : " closed"}`}>
               {canBook ? "VIEW & BOOK →" : soldOut ? "SOLD OUT" : "BOOKING CLOSED"}
             </span>

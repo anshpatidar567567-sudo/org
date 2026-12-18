@@ -13,7 +13,16 @@ const categories = ["All", "Couples", "Singles Meetup", "Close Circle"];
 const ageConfirmationKey = "secretServiceAgeConfirmed";
 
 export default function App() {
-  const [token, setToken] = useState(() => sessionStorage.getItem("secretServiceToken") || "");
+  const [token, setToken] = useState(() => {
+    const storedToken = localStorage.getItem("secretServiceToken");
+    if (storedToken) {
+      sessionStorage.removeItem("secretServiceToken");
+      return storedToken;
+    }
+    const legacyToken = sessionStorage.getItem("secretServiceToken");
+    if (legacyToken) localStorage.setItem("secretServiceToken", legacyToken);
+    return legacyToken || "";
+  });
   const [user, setUser] = useState(null);
   const [events, setEvents] = useState([]);
   const [eventListTime, setEventListTime] = useState(Date.now());
@@ -52,6 +61,7 @@ export default function App() {
 
   const clearSession = useCallback(() => {
     sessionStorage.removeItem("secretServiceToken");
+    localStorage.removeItem("secretServiceToken");
     setToken("");
     setUser(null);
     setBookings([]);
@@ -224,7 +234,8 @@ export default function App() {
       method: "POST",
       body: JSON.stringify(values),
     });
-    sessionStorage.setItem("secretServiceToken", result.data.token);
+    localStorage.setItem("secretServiceToken", result.data.token);
+    sessionStorage.removeItem("secretServiceToken");
     setToken(result.data.token);
     setUser(result.data.user);
     setAuthOpen(false);

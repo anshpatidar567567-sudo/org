@@ -3,6 +3,7 @@ import { useState } from "react";
 export default function AuthModal({ mode, onClose, onToggle, onSubmit }) {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [passwordVisible, setPasswordVisible] = useState(false);
   const registering = mode === "register";
 
   async function submit(event) {
@@ -62,15 +63,25 @@ export default function AuthModal({ mode, onClose, onToggle, onSubmit }) {
           </label>
           <label className="field-label">
             Password
-            <input
-              className="field"
-              name="password"
-              type="password"
-              autoComplete={registering ? "new-password" : "current-password"}
-              required
-              minLength={8}
-              maxLength={128}
-            />
+            <span className="password-field">
+              <input
+                className="field"
+                name="password"
+                type={passwordVisible ? "text" : "password"}
+                autoComplete={registering ? "new-password" : "current-password"}
+                required
+                minLength={8}
+                maxLength={128}
+              />
+              <button
+                className="password-toggle"
+                type="button"
+                aria-label={passwordVisible ? "Hide password" : "Show password"}
+                onClick={() => setPasswordVisible((visible) => !visible)}
+              >
+                {passwordVisible ? "HIDE" : "SHOW"}
+              </button>
+            </span>
           </label>
           {registering && (
             <label className="adult-confirm">
