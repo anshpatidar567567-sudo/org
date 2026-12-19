@@ -5,6 +5,11 @@ import { ApiError } from "../utils/api-error.js";
 import { parsePagination } from "../utils/pagination.js";
 import { getBookingClosesAt } from "../services/event-booking-window.js";
 import { getActivePassCounts } from "../services/booking-capacity.js";
+import {
+  getCachedEventData,
+  invalidateEventCache,
+  setCachedEventData,
+} from "../services/event-cache.js";
 
 function addPublicBookingDetails(event, bookedPassCount) {
   const availableCount = Math.max(0, event.capacity - bookedPassCount);
@@ -23,11 +28,23 @@ function validateId(id) {
 
 export async function listPublicEvents(req, res) {
   const { page, limit, skip } = parsePagination(req.query);
-  const filter = { status: "published", startsAt: { $gt: new Date() } };
-  if (req.query.city) filter.city = String(req.query.city).slice(0, 80);
-  if (req.query.category) filter.category = String(req.query.category);
+  const city = req.query.city ? String(req.query.city).slice(0, 80) : "";
+  const category = req.query.category ? String(req.query.category) : "";
+  const cacheKey = `list:${page}:${limit}:${city || "All"}:${category || "All"}`;
 
-  const [items, total] = await Promise.all([
+  const cached = getCachedEventData(cacheKey);
+  if (cached) {
+    return res.json(cached);
+  }
+
+  const now = new Date();
+  const baseFilter = { status: "published", startsAt: { $gt: now } };
+  const filter = { ...baseFilter };
+  if (city && city !== "All") filter.city = city;
+  if (category && category !== "All") filter.category = { $in: [category, "All"] };
+
+  let cities = getCachedEventData("cities");
+  const [items, total, fetchedCities] = await Promise.all([
     Event.find(filter)
       .select("-venue")
       .sort({ startsAt: 1 })
@@ -35,17 +52,36 @@ export async function listPublicEvents(req, res) {
       .limit(limit)
       .lean(),
     Event.countDocuments(filter),
+    cities ? Promise.resolve(null) : Event.distinct("city", baseFilter),
   ]);
+
+  if (!cities && fetchedCities) {
+    cities = fetchedCities.filter(Boolean).sort();
+    setCachedEventData("cities", cities);
+  }
+
   const passCounts = await getActivePassCounts(items.map((event) => event._id));
   const data = items.map((event) => addPublicBookingDetails(
     event,
     passCounts.get(String(event._id)) || 0,
   ));
-  return res.json({ data, pagination: { page, limit, total } });
+  const payload = {
+    data,
+    pagination: { page, limit, total, hasMore: skip + data.length < total },
+    meta: { cities: cities || [] },
+  };
+  setCachedEventData(cacheKey, payload);
+  return res.json(payload);
 }
 
 export async function getPublicEvent(req, res) {
   validateId(req.params.id);
+  const cacheKey = `detail:${req.params.id}`;
+  const cached = getCachedEventData(cacheKey);
+  if (cached) {
+    return res.json(cached);
+  }
+
   const event = await Event.findOne({
     _id: req.params.id,
     status: "published",
@@ -53,9 +89,11 @@ export async function getPublicEvent(req, res) {
   }).select("-venue");
   if (!event) throw new ApiError(404, "EVENT_NOT_FOUND", "Event not found.");
   const passCounts = await getActivePassCounts([event._id]);
-  return res.json({
+  const payload = {
     data: addPublicBookingDetails(event.toObject(), passCounts.get(String(event._id)) || 0),
-  });
+  };
+  setCachedEventData(cacheKey, payload);
+  return res.json(payload);
 }
 
 export async function listAdminEvents(req, res) {
@@ -86,6 +124,7 @@ export async function getAdminEvent(req, res) {
 
 export async function createEvent(req, res) {
   const event = await Event.create(req.body);
+  invalidateEventCache();
   const result = await Event.findById(event.id).select("+venue");
   return res.status(201).json({ data: result });
 }
@@ -104,6 +143,7 @@ export async function updateEvent(req, res) {
   event.reservedCount = bookedPassCount;
   Object.assign(event, req.body);
   await event.save();
+  invalidateEventCache();
   return res.json({ data: event });
 }
 
@@ -129,5 +169,6 @@ export async function deleteEvent(req, res) {
   } finally {
     await session.endSession();
   }
+  invalidateEventCache();
   return res.json({ data: { id: req.params.id, deleted: true } });
 }

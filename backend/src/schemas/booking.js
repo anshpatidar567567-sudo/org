@@ -7,5 +7,5 @@ export const createBookingSchema = z.object({
 });
 
 export const updateBookingStatusSchema = z.object({
-  status: z.enum(["confirmed", "cancelled"]),
+  status: z.enum(["confirmed", "failed", "cancelled"]),
 });

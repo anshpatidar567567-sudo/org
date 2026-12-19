@@ -35,8 +35,8 @@ const eventSchema = new mongoose.Schema(
       }],
       default: [],
       validate: {
-        validator: (images) => images.length <= 3,
-        message: "An event can have at most 3 images.",
+        validator: (images) => images.length <= 1,
+        message: "An event can have at most 1 image.",
       },
     },
   },

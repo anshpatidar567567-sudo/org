@@ -1,6 +1,7 @@
 import Booking from "../models/booking.js";
 import Event from "../models/event.js";
 import { ApiError } from "../utils/api-error.js";
+import { invalidateEventCache } from "./event-cache.js";
 
 export async function getActivePassCounts(eventIds, session) {
   if (!eventIds.length) return new Map();
@@ -32,5 +33,6 @@ export async function refreshReservedPassCount(eventId, session) {
     { returnDocument: "after", session },
   );
   if (!event) throw new ApiError(409, "CAPACITY_INCONSISTENT", "Could not refresh reserved passes.");
+  invalidateEventCache();
   return event;
 }

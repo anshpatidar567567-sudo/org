@@ -23,7 +23,7 @@ const eventFields = {
       (image) => /^https:\/\/.+/i.test(image) || /^data:image\/(jpeg|jpg|png|webp);base64,.+/i.test(image),
       "Images must be HTTPS URLs or uploaded JPEG, PNG, or WebP files.",
     ),
-  ).max(3),
+  ).max(1),
   artColorA: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
   artColorB: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
 };

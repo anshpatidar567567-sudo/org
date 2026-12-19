@@ -5,8 +5,8 @@ import User from "../models/user.js";
 import { ApiError } from "../utils/api-error.js";
 
 function issueToken(user) {
-  const { JWT_SECRET } = getEnv();
-  return jwt.sign({ sub: user.id, role: user.role }, JWT_SECRET, { expiresIn: "30d" });
+  const { JWT_SECRET, JWT_EXPIRES_IN } = getEnv();
+  return jwt.sign({ sub: user.id, role: user.role }, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN });
 }
 
 function authResponse(user) {
@@ -17,7 +17,7 @@ function authResponse(user) {
 }
 
 export async function register(req, res) {
-  const passwordHash = await bcrypt.hash(req.body.password, 12);
+  const passwordHash = await bcrypt.hash(req.body.password, 10);
   const user = await User.create({
     name: req.body.name,
     email: req.body.email.toLowerCase(),

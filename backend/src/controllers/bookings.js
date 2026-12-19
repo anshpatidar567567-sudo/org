@@ -250,31 +250,25 @@ export async function listAdminBookings(req, res) {
 
 export async function updateAdminBooking(req, res) {
   if (!mongoose.isValidObjectId(req.params.id)) throw new ApiError(400, "INVALID_ID", "Booking ID is invalid.");
+  const nextStatus = req.body.status;
   const session = await mongoose.startSession();
   let booking;
   try {
     await session.withTransaction(async () => {
       const current = await Booking.findById(req.params.id).session(session);
       if (!current) throw new ApiError(404, "BOOKING_NOT_FOUND", "Booking not found.");
-      if (current.status === "cancelled") {
-        throw new ApiError(409, "BOOKING_CANCELLED", "A cancelled booking cannot be changed.");
+
+      current.status = nextStatus;
+      if (nextStatus === "confirmed") {
+        current.paymentStatus = "paid";
+      } else if (nextStatus === "failed") {
+        current.paymentStatus = "failed";
+      } else if (nextStatus === "cancelled") {
+        current.paymentStatus = current.paymentStatus === "paid" ? "refunded" : "failed";
       }
 
-      if (req.body.status === "confirmed" && current.paymentStatus !== "paid") {
-        throw new ApiError(409, "PAYMENT_REQUIRED", "A booking can only be confirmed after online payment is verified.");
-      }
-      if (req.body.status === "cancelled" && current.paymentStatus === "paid") {
-        throw new ApiError(409, "REFUND_REQUIRED", "Paid bookings cannot be cancelled until a refund is issued.");
-      }
-      if (req.body.status === "cancelled" && current.lgpayOrderId) {
-        throw new ApiError(409, "PAYMENT_ORDER_ACTIVE", "An active online payment order cannot be cancelled.");
-      }
-
-      if (req.body.status === "cancelled") {
-        await refreshReservedPassCount(current.eventId, session);
-      }
-      current.status = req.body.status;
       await current.save({ session });
+      await refreshReservedPassCount(current.eventId, session);
       booking = current;
     });
   } finally {

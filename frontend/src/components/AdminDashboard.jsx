@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { dateTimeLocalValue, eventDateTime, formatEventDate, rupees } from "../utils.js";
 
 const emptyForm = {
@@ -17,23 +17,59 @@ const emptyForm = {
   maxPerBooking: "",
   capacity: "",
   status: "draft",
-  images: ["", "", ""],
+  images: [""],
 };
 
 function Field({ label, children }) {
-  return <label className="field-label">{label}{children}</label>;
+  return (
+    <label className="block mt-3 text-[10px] font-extrabold uppercase tracking-[0.12em] text-mute">
+      {label}
+      {children}
+    </label>
+  );
 }
 
-export default function AdminDashboard({ request, refreshPublicEvents, onConfirm, onNotify }) {
-  const [adminTab, setAdminTab] = useState("events");
+function StatusPill({ status }) {
+  const styles =
+    status === "confirmed" || status === "published" || status === "paid"
+      ? "border-[#326443] bg-[#173522] text-[#92d3a7]"
+      : status === "failed" || status === "cancelled"
+        ? "border-[#703e3e] bg-[#351c1c] text-[#ef9c91]"
+        : "border-[#4a3d28] bg-[#2a2318] text-gold";
+
+  return (
+    <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full border text-[10px] font-extrabold uppercase tracking-[0.06em] whitespace-nowrap ${styles}`}>
+      {status}
+    </span>
+  );
+}
+
+export default function AdminDashboard({
+  activeTab = "dashboard",
+  onTabChange,
+  onOpenPublic,
+  request,
+  refreshPublicEvents,
+  onConfirm,
+  onNotify,
+}) {
   const [summary, setSummary] = useState(null);
   const [events, setEvents] = useState([]);
   const [bookings, setBookings] = useState([]);
   const [users, setUsers] = useState([]);
+  const [loading, setLoading] = useState(false);
   const [form, setForm] = useState(emptyForm);
   const [formOpen, setFormOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [updatingBookingId, setUpdatingBookingId] = useState("");
   const [notice, setNotice] = useState("");
+
+  const [eventSearch, setEventSearch] = useState("");
+  const [eventFilter, setEventFilter] = useState("all");
+  const [bookingFilter, setBookingFilter] = useState("all");
+  const [bookingSearch, setBookingSearch] = useState("");
+  const [userSearch, setUserSearch] = useState("");
+
   const formRef = useRef(null);
 
   useEffect(() => {
@@ -49,38 +85,89 @@ export default function AdminDashboard({ request, refreshPublicEvents, onConfirm
     setEvents(eventsResult.data);
   }
 
-  useEffect(() => {
-    let active = true;
-    Promise.all([
+  async function loadBookingsAndSummary() {
+    const [bookingResult, summaryResult] = await Promise.all([
+      request("/api/admin/bookings?limit=100"),
       request("/api/admin/summary"),
-      request("/api/admin/events?limit=100"),
-    ]).then(([summaryResult, eventsResult]) => {
-      if (!active) return;
-      setSummary(summaryResult.data);
-      setEvents(eventsResult.data);
-      setNotice("");
-    }).catch((error) => {
-      if (active) setNotice(error.message);
-    });
-    return () => { active = false; };
-  }, [request]);
+    ]);
+    setBookings(bookingResult.data);
+    setSummary(summaryResult.data);
+  }
 
   useEffect(() => {
     let active = true;
-    let path;
-    if (adminTab === "bookings") path = "/api/admin/bookings?limit=100";
-    if (adminTab === "users") path = "/api/admin/users?limit=100";
-    if (!path) return undefined;
-    request(path).then((result) => {
-      if (!active) return;
-      if (adminTab === "bookings") setBookings(result.data);
-      else setUsers(result.data);
-      setNotice("");
-    }).catch((error) => {
-      if (active) setNotice(error.message);
+    setLoading(true);
+    const jobs = [request("/api/admin/summary")];
+    if (activeTab === "events" || activeTab === "dashboard") {
+      jobs.push(request("/api/admin/events?limit=100"));
+    } else if (activeTab === "bookings") {
+      jobs.push(request("/api/admin/bookings?limit=100"));
+    } else if (activeTab === "users") {
+      jobs.push(request("/api/admin/users?limit=100"));
+    }
+
+    Promise.all(jobs)
+      .then(([summaryResult, listResult]) => {
+        if (!active) return;
+        setSummary(summaryResult.data);
+        if (listResult) {
+          if (activeTab === "events" || activeTab === "dashboard") setEvents(listResult.data);
+          else if (activeTab === "bookings") setBookings(listResult.data);
+          else if (activeTab === "users") setUsers(listResult.data);
+        }
+        setNotice("");
+      })
+      .catch((error) => {
+        if (active) setNotice(error.message);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [activeTab, request]);
+
+  const filteredEvents = useMemo(() => {
+    const q = eventSearch.trim().toLowerCase();
+    return events.filter((item) => {
+      const matchesStatus = eventFilter === "all" || item.status === eventFilter;
+      const matchesQuery =
+        !q ||
+        item.title?.toLowerCase().includes(q) ||
+        item.city?.toLowerCase().includes(q) ||
+        item.area?.toLowerCase().includes(q) ||
+        item.category?.toLowerCase().includes(q);
+      return matchesStatus && matchesQuery;
     });
-    return () => { active = false; };
-  }, [adminTab, request]);
+  }, [eventFilter, eventSearch, events]);
+
+  const filteredBookings = useMemo(() => {
+    const q = bookingSearch.trim().toLowerCase();
+    return bookings.filter((item) => {
+      const matchesStatus = bookingFilter === "all" || item.status === bookingFilter;
+      const matchesQuery =
+        !q ||
+        item.passId?.toLowerCase().includes(q) ||
+        item.eventId?.title?.toLowerCase().includes(q) ||
+        item.userId?.name?.toLowerCase().includes(q) ||
+        item.userId?.email?.toLowerCase().includes(q) ||
+        item.userId?.phone?.toLowerCase().includes(q);
+      return matchesStatus && matchesQuery;
+    });
+  }, [bookingFilter, bookingSearch, bookings]);
+
+  const filteredUsers = useMemo(() => {
+    const q = userSearch.trim().toLowerCase();
+    if (!q) return users;
+    return users.filter(
+      (item) =>
+        item.name?.toLowerCase().includes(q) ||
+        item.email?.toLowerCase().includes(q) ||
+        item.phone?.toLowerCase().includes(q),
+    );
+  }, [userSearch, users]);
 
   function updateField(name, value) {
     setForm((current) => ({ ...current, [name]: value }));
@@ -89,7 +176,7 @@ export default function AdminDashboard({ request, refreshPublicEvents, onConfirm
   function updateImage(index, value) {
     setForm((current) => ({
       ...current,
-      images: current.images.map((image, imageIndex) => imageIndex === index ? value : image),
+      images: current.images.map((image, imageIndex) => (imageIndex === index ? value : image)),
     }));
   }
 
@@ -110,12 +197,12 @@ export default function AdminDashboard({ request, refreshPublicEvents, onConfirm
   }
 
   function resetForm() {
-    setForm({ ...emptyForm, images: [...emptyForm.images] });
+    setForm({ ...emptyForm, images: [""] });
     setFormOpen(false);
   }
 
   function openCreateForm() {
-    setForm({ ...emptyForm, images: [...emptyForm.images] });
+    setForm({ ...emptyForm, images: [""] });
     setFormOpen(true);
   }
 
@@ -150,14 +237,18 @@ export default function AdminDashboard({ request, refreshPublicEvents, onConfirm
     };
     setSaving(true);
     try {
-      await request(form.eventId
-        ? `/api/admin/events/${encodeURIComponent(form.eventId)}`
-        : "/api/admin/events", {
-        method: form.eventId ? "PATCH" : "POST",
-        body: JSON.stringify(payload),
-      });
+      await request(
+        form.eventId
+          ? `/api/admin/events/${encodeURIComponent(form.eventId)}`
+          : "/api/admin/events",
+        {
+          method: form.eventId ? "PATCH" : "POST",
+          body: JSON.stringify(payload),
+        },
+      );
       resetForm();
       await Promise.all([loadSummaryAndEvents(), refreshPublicEvents()]);
+      onNotify(form.eventId ? "Event updated successfully." : "Event created successfully.");
     } catch (error) {
       onNotify(error.message);
     } finally {
@@ -174,11 +265,9 @@ export default function AdminDashboard({ request, refreshPublicEvents, onConfirm
         eventId: data._id,
         startsAt: dateTimeLocalValue(data.startsAt),
         endsAt: dateTimeLocalValue(data.endsAt),
-        pricePerPerson: data.pricePerPerson
-          ?? (data.ticketUnit === "per_person" ? data.price : "") ,
-        pricePerCouple: data.pricePerCouple
-          ?? (data.ticketUnit === "per_couple" ? data.price : ""),
-        images: [0, 1, 2].map((index) => data.images?.[index] || ""),
+        pricePerPerson: data.pricePerPerson ?? (data.ticketUnit === "per_person" ? data.price : ""),
+        pricePerCouple: data.pricePerCouple ?? (data.ticketUnit === "per_couple" ? data.price : ""),
+        images: [data.images?.[0] || ""],
       });
       setFormOpen(true);
     } catch (error) {
@@ -186,8 +275,7 @@ export default function AdminDashboard({ request, refreshPublicEvents, onConfirm
     }
   }
 
-  async function deleteEvent(event) {
-    const button = event.currentTarget;
+  async function deleteEvent(id) {
     const confirmed = await onConfirm({
       title: "Delete event",
       message: "Is event ko permanently delete karna hai? Booking history wale events delete nahi honge.",
@@ -195,234 +283,695 @@ export default function AdminDashboard({ request, refreshPublicEvents, onConfirm
       cancelLabel: "KEEP EVENT",
     });
     if (!confirmed) return;
-    button.disabled = true;
     try {
-      await request(`/api/admin/events/${encodeURIComponent(event.currentTarget.dataset.eventId)}`, {
-        method: "DELETE",
-      });
+      await request(`/api/admin/events/${encodeURIComponent(id)}`, { method: "DELETE" });
       await Promise.all([loadSummaryAndEvents(), refreshPublicEvents()]);
+      onNotify("Event deleted.");
     } catch (error) {
       onNotify(error.message);
-      button.disabled = false;
     }
   }
 
-  async function cancelUnpaidBooking(event) {
-    const button = event.currentTarget;
-    button.disabled = true;
+  async function changeBookingStatus(booking, nextStatus) {
+    const label = nextStatus === "confirmed" ? "Confirmed" : "Failed";
+    const confirmed = await onConfirm({
+      title: `Mark as ${label}`,
+      message: `Pass ${booking.passId} ka status "${booking.status}" se "${nextStatus}" karna hai?`,
+      confirmLabel: `MARK ${label.toUpperCase()}`,
+      cancelLabel: "CANCEL",
+    });
+    if (!confirmed) return;
+
+    setUpdatingBookingId(booking._id);
     try {
-      await request(`/api/admin/bookings/${encodeURIComponent(button.dataset.bookingId)}`, {
+      await request(`/api/admin/bookings/${encodeURIComponent(booking._id)}`, {
         method: "PATCH",
-        body: JSON.stringify({ status: "cancelled" }),
+        body: JSON.stringify({ status: nextStatus }),
       });
-      const [bookingResult, summaryResult] = await Promise.all([
-        request("/api/admin/bookings?limit=100"),
-        request("/api/admin/summary"),
-      ]);
-      setBookings(bookingResult.data);
-      setSummary(summaryResult.data);
+      await Promise.all([loadBookingsAndSummary(), refreshPublicEvents()]);
+      onNotify(`Pass ${booking.passId} marked as ${nextStatus}.`);
     } catch (error) {
       onNotify(error.message);
-      button.disabled = false;
+    } finally {
+      setUpdatingBookingId("");
     }
   }
 
   return (
-    <section className="view on" id="admin">
-      <h1 className="admin-title">Admin <em>dashboard.</em></h1>
-      <p className="sub">Events, bookings aur registered users manage karein.</p>
-      {summary && (
-        <div className="stats">
-          {[
-            ["Published events", summary.events.published],
-            ["All events", summary.events.total],
-            ["Registered users", summary.users.total],
-            ["Bookings", summary.bookings.total],
-            ["Pending requests", summary.bookings.pending],
-            ["Failed bookings", summary.bookings.failed],
-            ["Paid amount", rupees(summary.bookings.paidAmount)],
-          ].map(([label, value]) => (
-            <div className="stat" key={label}>
-              <span className="caps">{label}</span>
-              <b>{value}</b>
+    <section className="w-full max-w-[430px] mx-auto min-h-[100dvh] bg-bg px-4 pt-2 pb-[calc(108px+env(safe-area-inset-bottom))]" id="admin">
+      {notice && <div className="notice mb-3">{notice}</div>}
+
+      {/* ===================== ADMIN DASHBOARD ===================== */}
+      {activeTab === "dashboard" && (
+        <div className="space-y-4">
+          <div className="pt-2">
+            <span className="caps text-gold">Control Center</span>
+            <h1 className="font-serif text-[30px] leading-[1.12] mt-1 text-ink">
+              Admin <em className="text-gold font-normal italic">dashboard.</em>
+            </h1>
+            <p className="text-[12.5px] text-mute mt-1">
+              Events, bookings aur users yahan se manage karein.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={onOpenPublic}
+            className="w-full flex items-center justify-between gap-3 rounded-2xl border border-[#d9b77a]/40 bg-gradient-to-r from-[#231d13] to-[#141418] px-4 py-3.5 text-left transition-colors hover:border-gold"
+          >
+            <div>
+              <span className="block text-[10px] font-extrabold uppercase tracking-[0.16em] text-gold">
+                Live Storefront
+              </span>
+              <b className="block text-[14px] text-ink mt-0.5">Open Public Events Page</b>
             </div>
-          ))}
+            <span className="shrink-0 w-9 h-9 rounded-full border border-gold/40 bg-gold/10 text-gold flex items-center justify-center text-[16px]">
+              →
+            </span>
+          </button>
+
+          {summary && (
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="col-span-2 rounded-2xl border border-[#4a3d28] bg-gradient-to-br from-[#261f14] to-card p-4 flex items-center justify-between">
+                <div>
+                  <span className="caps text-[9px] text-gold">Total Paid Revenue</span>
+                  <b className="block font-serif text-[28px] text-ink mt-0.5 leading-tight">
+                    {rupees(summary.bookings.paidAmount)}
+                  </b>
+                </div>
+                <div className="text-right">
+                  <span className="caps text-[9px]">Confirmed</span>
+                  <b className="block text-[20px] text-[#92d3a7] mt-0.5">{summary.bookings.confirmed}</b>
+                </div>
+              </div>
+
+              {[
+                ["Published Events", summary.events.published, "text-gold"],
+                ["All Events", summary.events.total, "text-ink"],
+                ["Registered Users", summary.users.total, "text-ink"],
+                ["Total Bookings", summary.bookings.total, "text-ink"],
+                ["Pending", summary.bookings.pending, "text-[#f2d78f]"],
+                ["Failed", summary.bookings.failed, "text-[#ef9c91]"],
+              ].map(([label, value, color]) => (
+                <div key={label} className="rounded-2xl border border-line bg-card p-3.5">
+                  <span className="caps block text-[9px]">{label}</span>
+                  <b className={`block text-[22px] mt-1 leading-tight ${color}`}>{value}</b>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="space-y-2">
+            <span className="caps block text-[9px] pt-1">Quick Manage</span>
+            <div className="grid grid-cols-3 gap-2">
+              {[
+                ["events", "Events", summary?.events?.total ?? "—"],
+                ["bookings", "Bookings", summary?.bookings?.total ?? "—"],
+                ["users", "Users", summary?.users?.total ?? "—"],
+              ].map(([id, label, count]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => onTabChange?.(id)}
+                  className="rounded-2xl border border-line bg-card px-2 py-3 text-center hover:border-gold/50 transition-colors"
+                >
+                  <b className="block text-[16px] text-gold">{count}</b>
+                  <span className="block text-[10.5px] font-bold text-ink mt-0.5">{label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
       )}
-      {notice && <div className="notice">{notice}</div>}
-      <div className="admin-tabs">
-        {["events", "bookings", "users"].map((tab) => (
-          <button
-            className={adminTab === tab ? "on" : ""}
-            type="button"
-            key={tab}
-            onClick={() => setAdminTab(tab)}
-          >
-            {tab === "users" ? "Users" : `${tab[0].toUpperCase()}${tab.slice(1)}`}
-          </button>
-        ))}
-      </div>
 
-      {adminTab === "events" && (
-        <section className="admin-section">
-          <h2>Event management</h2>
-          {!formOpen && (
-            <button className="cta small-cta" type="button" onClick={openCreateForm}>ADD EVENT</button>
-          )}
-          {formOpen && <form ref={formRef} onSubmit={saveEvent}>
-            <h3>{form.eventId ? "Edit event" : "Create event"}</h3>
-            <Field label="Event title">
-              <input className="field" name="title" value={form.title} onChange={(event) => updateField("title", event.target.value)} required minLength={3} maxLength={120} />
-            </Field>
-            <div className="two">
-              <Field label="Category">
-                <select className="field" name="category" value={form.category} onChange={(event) => updateField("category", event.target.value)} required>
-                  <option>All</option><option>Couples</option><option>Singles Meetup</option><option>Close Circle</option>
-                </select>
+      {/* ===================== ADMIN EVENTS PAGE ===================== */}
+      {activeTab === "events" && (
+        <div className="space-y-3 pt-2">
+          <div className="flex items-center gap-2">
+            <input
+              type="search"
+              className="field !mt-0 flex-1 min-w-0 text-[12.5px] !py-2.5"
+              placeholder="Search event, city ya category…"
+              value={eventSearch}
+              onChange={(e) => setEventSearch(e.target.value)}
+            />
+            {!formOpen && (
+              <button
+                type="button"
+                onClick={openCreateForm}
+                className="shrink-0 rounded-xl bg-gradient-to-b from-[#e6c88e] to-[#c59d59] text-[#120f08] px-3.5 py-2.5 text-[11px] font-extrabold tracking-[0.05em] shadow-[0_4px_14px_rgba(217,183,122,0.28)] whitespace-nowrap"
+              >
+                + ADD
+              </button>
+            )}
+          </div>
+
+          {formOpen && (
+            <form
+              ref={formRef}
+              onSubmit={saveEvent}
+              className="rounded-2xl border border-[#4a3d28] bg-card p-4 shadow-[0_14px_34px_#0008]"
+            >
+              <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-line">
+                <h2 className="font-serif text-[22px] text-ink">
+                  {form.eventId ? "Edit event" : "Create event"}
+                </h2>
+                <button
+                  type="button"
+                  onClick={resetForm}
+                  disabled={saving}
+                  className="w-8 h-8 rounded-full border border-line bg-[#1a1a1f] text-mute flex items-center justify-center text-[18px]"
+                  aria-label="Close form"
+                >
+                  ×
+                </button>
+              </div>
+
+              <Field label="Event title">
+                <input
+                  className="field"
+                  name="title"
+                  value={form.title}
+                  onChange={(e) => updateField("title", e.target.value)}
+                  required
+                  minLength={3}
+                  maxLength={120}
+                />
               </Field>
-              <Field label="City">
-                <input className="field" name="city" value={form.city} onChange={(event) => updateField("city", event.target.value)} required maxLength={80} />
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <Field label="Category">
+                  <select
+                    className="field"
+                    name="category"
+                    value={form.category}
+                    onChange={(e) => updateField("category", e.target.value)}
+                    required
+                  >
+                    <option>All</option>
+                    <option>Couples</option>
+                    <option>Singles Meetup</option>
+                    <option>Close Circle</option>
+                  </select>
+                </Field>
+                <Field label="City">
+                  <input
+                    className="field"
+                    name="city"
+                    value={form.city}
+                    onChange={(e) => updateField("city", e.target.value)}
+                    required
+                    maxLength={80}
+                  />
+                </Field>
+              </div>
+
+              <Field label="Area (shown publicly)">
+                <input
+                  className="field"
+                  name="area"
+                  value={form.area}
+                  onChange={(e) => updateField("area", e.target.value)}
+                  required
+                  minLength={2}
+                  maxLength={80}
+                />
               </Field>
-            </div>
-            <Field label="Area (shown publicly)">
-              <input className="field" name="area" value={form.area} onChange={(event) => updateField("area", event.target.value)} required minLength={2} maxLength={80} />
-            </Field>
-            <Field label="Private venue">
-              <input className="field" name="venue" value={form.venue} onChange={(event) => updateField("venue", event.target.value)} required maxLength={240} />
-            </Field>
-            <Field label="Description">
-              <textarea className="field" name="description" rows={3} value={form.description} onChange={(event) => updateField("description", event.target.value)} required minLength={10} maxLength={3000} />
-            </Field>
-            {form.images.map((image, index) => (
-              <Field key={index} label={`Event image ${index + 1} (JPG, PNG or WebP, max 2 MB)`}>
-                {image && <img src={image} alt={`Event image ${index + 1}`} style={{ width: "100%", height: 120, objectFit: "cover", borderRadius: 12, marginTop: 8 }} />}
-                <input className="field" type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => uploadImage(index, event.target.files?.[0])} />
-                {image && (
-                  <button className="secondary" type="button" style={{ marginTop: 8 }} onClick={() => updateImage(index, "")}>Remove image</button>
-                )}
+
+              <Field label="Private venue">
+                <input
+                  className="field"
+                  name="venue"
+                  value={form.venue}
+                  onChange={(e) => updateField("venue", e.target.value)}
+                  required
+                  maxLength={240}
+                />
               </Field>
-            ))}
-            <div className="two">
-              <Field label="Starts at">
-                <input className="field" type="datetime-local" value={form.startsAt} onChange={(event) => updateField("startsAt", event.target.value)} required />
+
+              <Field label="Description">
+                <textarea
+                  className="field"
+                  name="description"
+                  rows={3}
+                  value={form.description}
+                  onChange={(e) => updateField("description", e.target.value)}
+                  required
+                  minLength={10}
+                  maxLength={3000}
+                />
               </Field>
-              <Field label="Ends at">
-                <input className="field" type="datetime-local" value={form.endsAt} onChange={(event) => updateField("endsAt", event.target.value)} required />
-              </Field>
-            </div>
-            <div className="two">
-              <Field label="Price per person (₹)">
-                <input className="field" type="number" min={1} step={1} value={form.pricePerPerson} onChange={(event) => updateField("pricePerPerson", event.target.value)} />
-              </Field>
-              <Field label="Price per couple (₹)">
-                <input className="field" type="number" min={1} step={1} value={form.pricePerCouple} onChange={(event) => updateField("pricePerCouple", event.target.value)} />
-              </Field>
-            </div>
-            <p className="meta">Per person aur per couple me se kam se kam ek price compulsory hai.</p>
-            <div className="two">
-              <Field label="Max per booking">
-                <input className="field" type="number" min={1} max={20} value={form.maxPerBooking} onChange={(event) => updateField("maxPerBooking", event.target.value)} required />
-              </Field>
-              <Field label="Capacity">
-                <input className="field" type="number" min={1} value={form.capacity} onChange={(event) => updateField("capacity", event.target.value)} required />
-              </Field>
-            </div>
-            <div className="two">
-              <Field label="Status">
-                <select className="field" value={form.status} onChange={(event) => updateField("status", event.target.value)}>
-                  <option value="draft">Draft</option><option value="published">Published</option><option value="cancelled">Cancelled</option>
-                </select>
-              </Field>
-              <Field label="Timezone">
-                <input className="field" value={form.timeZone} onChange={(event) => updateField("timeZone", event.target.value)} required />
-              </Field>
-            </div>
-            <button className="cta small-cta" type="submit" disabled={saving}>
-              {saving ? "SAVING…" : form.eventId ? "UPDATE EVENT" : "CREATE EVENT"}
-            </button>
-            <button className="secondary small-cta" type="button" onClick={resetForm} disabled={saving}>Cancel</button>
-          </form>}
-          {events.length ? events.map((event) => (
-            <div className="admin-item" key={event._id}>
-              <div className="row"><b>{event.title}</b><span className="status">{event.status}</span></div>
-              <p>{event.city}{event.area ? ` · ${event.area}` : ""} · {event.category} · {eventDateTime(event)}</p>
-              <p>
-                {event.venue} · {
-                  event.pricePerPerson
-                    ? `Person ${rupees(event.pricePerPerson)}`
-                    : event.pricePerCouple
-                      ? `Couple ${rupees(event.pricePerCouple)}`
-                      : rupees(event.price)
-                }{event.pricePerPerson && event.pricePerCouple
-                  ? ` · Couple ${rupees(event.pricePerCouple)}`
-                  : ""} · {event.reservedCount}/{event.capacity} reserved
+
+              {form.images.map((image, index) => (
+                <Field key={index} label="Event image (Optional · JPG, PNG, WebP · max 2 MB)">
+                  {image && (
+                    <img
+                      src={image}
+                      alt="Event preview"
+                      className="w-full h-[140px] object-cover rounded-xl mt-2 border border-line"
+                    />
+                  )}
+                  <input
+                    className="field text-[12px]"
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={(e) => uploadImage(index, e.target.files?.[0])}
+                  />
+                  {image && (
+                    <button
+                      className="mt-2 rounded-full border border-line px-3 py-1 text-[10.5px] font-bold text-[#ef9c91]"
+                      type="button"
+                      onClick={() => updateImage(index, "")}
+                    >
+                      Remove image
+                    </button>
+                  )}
+                </Field>
+              ))}
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <Field label="Starts at">
+                  <input
+                    className="field text-[12px]"
+                    type="datetime-local"
+                    value={form.startsAt}
+                    onChange={(e) => updateField("startsAt", e.target.value)}
+                    required
+                  />
+                </Field>
+                <Field label="Ends at">
+                  <input
+                    className="field text-[12px]"
+                    type="datetime-local"
+                    value={form.endsAt}
+                    onChange={(e) => updateField("endsAt", e.target.value)}
+                    required
+                  />
+                </Field>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <Field label="Per person (₹)">
+                  <input
+                    className="field"
+                    type="number"
+                    min={1}
+                    step={1}
+                    value={form.pricePerPerson}
+                    onChange={(e) => updateField("pricePerPerson", e.target.value)}
+                  />
+                </Field>
+                <Field label="Per couple (₹)">
+                  <input
+                    className="field"
+                    type="number"
+                    min={1}
+                    step={1}
+                    value={form.pricePerCouple}
+                    onChange={(e) => updateField("pricePerCouple", e.target.value)}
+                  />
+                </Field>
+              </div>
+              <p className="text-[10.5px] text-mute mt-1.5">
+                Per person ya per couple me se kam se kam ek price compulsory hai.
               </p>
-              <div className="admin-actions">
-                <button type="button" onClick={() => editEvent(event._id)}>Edit</button>
-                <button className="danger" type="button" data-event-id={event._id} onClick={deleteEvent}>Delete</button>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <Field label="Max per booking">
+                  <input
+                    className="field"
+                    type="number"
+                    min={1}
+                    max={20}
+                    value={form.maxPerBooking}
+                    onChange={(e) => updateField("maxPerBooking", e.target.value)}
+                    required
+                  />
+                </Field>
+                <Field label="Capacity">
+                  <input
+                    className="field"
+                    type="number"
+                    min={1}
+                    value={form.capacity}
+                    onChange={(e) => updateField("capacity", e.target.value)}
+                    required
+                  />
+                </Field>
               </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <Field label="Status">
+                  <select
+                    className="field"
+                    value={form.status}
+                    onChange={(e) => updateField("status", e.target.value)}
+                  >
+                    <option value="draft">Draft</option>
+                    <option value="published">Published</option>
+                    <option value="cancelled">Cancelled</option>
+                  </select>
+                </Field>
+                <Field label="Timezone">
+                  <input
+                    className="field"
+                    value={form.timeZone}
+                    onChange={(e) => updateField("timeZone", e.target.value)}
+                    required
+                  />
+                </Field>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5 mt-4">
+                <button
+                  className="rounded-xl border border-line bg-[#18181d] py-3 text-[11px] font-extrabold text-mute"
+                  type="button"
+                  onClick={resetForm}
+                  disabled={saving}
+                >
+                  CANCEL
+                </button>
+                <button
+                  className="rounded-xl bg-gradient-to-b from-[#e6c88e] to-[#c59d59] py-3 text-[11px] font-extrabold text-[#120f08] disabled:opacity-50"
+                  type="submit"
+                  disabled={saving}
+                >
+                  {saving ? "SAVING…" : form.eventId ? "UPDATE EVENT" : "CREATE EVENT"}
+                </button>
+              </div>
+            </form>
+          )}
+
+          <div className="flex gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none]">
+            {["all", "published", "draft", "cancelled"].map((status) => (
+              <button
+                key={status}
+                type="button"
+                onClick={() => setEventFilter(status)}
+                className={`shrink-0 rounded-full border px-3 py-1.5 text-[10.5px] font-extrabold capitalize transition-colors ${
+                  eventFilter === status
+                    ? "border-gold bg-gold/15 text-gold"
+                    : "border-line bg-card text-mute"
+                }`}
+              >
+                {status}
+              </button>
+            ))}
+          </div>
+
+          {loading && !events.length ? (
+            <div className="py-12 text-center text-[12.5px] text-mute">Events load ho rahe hain…</div>
+          ) : filteredEvents.length ? (
+            <div className="space-y-3">
+              {filteredEvents.map((event) => (
+                <article
+                  key={event._id}
+                  className="rounded-2xl border border-line bg-card p-3.5 space-y-2.5"
+                >
+                  <div className="flex gap-3 items-start">
+                    {event.images?.[0] ? (
+                      <img
+                        src={event.images[0]}
+                        alt=""
+                        className="w-16 h-16 rounded-xl object-cover border border-line shrink-0"
+                      />
+                    ) : (
+                      <div className="w-16 h-16 rounded-xl border border-line bg-[#1c1a16] flex items-center justify-center text-[10px] font-bold text-gold shrink-0">
+                        NO IMG
+                      </div>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <b className="text-[14px] leading-snug text-ink break-words">{event.title}</b>
+                        <StatusPill status={event.status} />
+                      </div>
+                      <p className="text-[11.5px] text-mute mt-1 leading-snug">
+                        {event.city}{event.area ? ` · ${event.area}` : ""} · {event.category}
+                      </p>
+                      <p className="text-[11px] text-gold/90 mt-0.5">{eventDateTime(event)}</p>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 rounded-xl bg-[#0c0c0e] border border-line px-3 py-2 text-[11px]">
+                    <div>
+                      <span className="caps block text-[8px]">Price</span>
+                      <b className="text-ink mt-0.5 block">
+                        {event.pricePerPerson ? `${rupees(event.pricePerPerson)} / P` : ""}
+                        {event.pricePerPerson && event.pricePerCouple ? " · " : ""}
+                        {event.pricePerCouple ? `${rupees(event.pricePerCouple)} / C` : ""}
+                        {!event.pricePerPerson && !event.pricePerCouple ? rupees(event.price) : ""}
+                      </b>
+                    </div>
+                    <div className="text-right">
+                      <span className="caps block text-[8px]">Booked / Cap</span>
+                      <b className="text-gold mt-0.5 block">
+                        {event.reservedCount} / {event.capacity}
+                      </b>
+                    </div>
+                  </div>
+
+                  <p className="text-[11px] text-mute truncate">
+                    Venue: <span className="text-ink/80">{event.venue}</span>
+                  </p>
+
+                  <div className="grid grid-cols-2 gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => editEvent(event._id)}
+                      className="rounded-xl border border-line bg-[#18181d] py-2 text-[11px] font-extrabold text-gold"
+                    >
+                      EDIT
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => deleteEvent(event._id)}
+                      className="rounded-xl border border-[#703e3e] bg-[#2a1818] py-2 text-[11px] font-extrabold text-[#ef9c91]"
+                    >
+                      DELETE
+                    </button>
+                  </div>
+                </article>
+              ))}
             </div>
-          )) : <div className="empty">Abhi koi event nahi hai. Add Event par click karke event banayein.</div>}
-        </section>
+          ) : (
+            <div className="py-12 text-center text-[12.5px] text-mute rounded-2xl border border-line bg-card">
+              Koi matching event nahi mila.
+            </div>
+          )}
+        </div>
       )}
 
-      {adminTab === "bookings" && (
-        <section className="admin-section">
-          <h2>Bookings</h2>
-          {bookings.length ? bookings.map((booking) => (
-            <div className="admin-item booking-item" key={booking._id}>
-              <div className="row booking-header">
-                <div>
-                  <span className="caps">Event</span>
-                  <b>{booking.eventId?.title || "Event unavailable"}</b>
-                </div>
-                <span className={`status status-${booking.status}`}>{booking.status}</span>
-              </div>
-              <div className="booking-user">
-                <span className="caps">Booked by</span>
-                <b>{booking.userId?.name || "User details unavailable"}</b>
-                <span>{booking.userId?.email || "Email unavailable"}</span>
-                <span>{booking.userId?.phone || "No phone number"}</span>
-              </div>
-              <div className="booking-summary">
-                <div><span className="caps">Pass ID</span><b>{booking.passId}</b></div>
-                <div><span className="caps">Quantity</span><b>{booking.quantity} pass</b></div>
-                <div><span className="caps">Total</span><b>{rupees(booking.totalAmount)}</b></div>
-              </div>
-              <div className="row booking-footer">
-                <span className={`status status-${booking.paymentStatus}`}>Payment · {booking.paymentStatus}</span>
-                <span className="meta">{booking.eventId?.city || "City unavailable"}{booking.eventId?.area ? ` · ${booking.eventId.area}` : ""} · {booking.eventId?.venue || "Venue unavailable"}</span>
-              </div>
-              {booking.status === "pending" && !booking.lgpayOrderId && (
-                <div className="admin-actions">
-                  <button className="danger" type="button" data-booking-id={booking._id} onClick={cancelUnpaidBooking}>Cancel unpaid request</button>
-                </div>
-              )}
+      {/* ===================== ADMIN BOOKINGS PAGE ===================== */}
+      {activeTab === "bookings" && (
+        <div className="space-y-3 pt-2">
+          <div className="flex items-center gap-2">
+            <input
+              type="search"
+              className="field !mt-0 flex-1 min-w-0 text-[12.5px] !py-2.5"
+              placeholder="Search Pass ID, user, phone ya event…"
+              value={bookingSearch}
+              onChange={(e) => setBookingSearch(e.target.value)}
+            />
+            <span className="shrink-0 rounded-xl border border-line bg-card px-3 py-2.5 text-[11px] font-bold text-gold whitespace-nowrap">
+              {filteredBookings.length}
+            </span>
+          </div>
+
+          <div className="flex gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none]">
+            {["all", "confirmed", "pending", "failed", "cancelled"].map((status) => (
+              <button
+                key={status}
+                type="button"
+                onClick={() => setBookingFilter(status)}
+                className={`shrink-0 rounded-full border px-3 py-1.5 text-[10.5px] font-extrabold capitalize transition-colors ${
+                  bookingFilter === status
+                    ? "border-gold bg-gold/15 text-gold"
+                    : "border-line bg-card text-mute"
+                }`}
+              >
+                {status}
+              </button>
+            ))}
+          </div>
+
+          {loading && !bookings.length ? (
+            <div className="py-12 text-center text-[12.5px] text-mute">Bookings load ho rahi hain…</div>
+          ) : filteredBookings.length ? (
+            <div className="space-y-2.5">
+              {filteredBookings.map((booking) => {
+                const isUpdating = updatingBookingId === booking._id;
+                const paymentColor =
+                  booking.paymentStatus === "paid"
+                    ? "text-[#92d3a7]"
+                    : booking.paymentStatus === "failed"
+                      ? "text-[#ef9c91]"
+                      : "text-gold";
+                return (
+                  <article
+                    key={booking._id}
+                    className="rounded-2xl border border-line bg-card p-3.5 space-y-2.5"
+                  >
+                    <div className="flex items-start justify-between gap-2.5">
+                      <div className="min-w-0">
+                        <b className="block text-[14.5px] text-ink leading-snug break-words">
+                          {booking.eventId?.title || "Event unavailable"}
+                        </b>
+                        <span className="block text-[11px] text-mute mt-0.5 truncate">
+                          {booking.eventId?.city || "—"}
+                          {booking.eventId?.area ? ` · ${booking.eventId.area}` : ""}
+                        </span>
+                      </div>
+                      <StatusPill status={booking.status} />
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 rounded-xl bg-[#0c0c0e] border border-line px-3 py-2">
+                      <div className="min-w-0">
+                        <b className="block text-[12.5px] text-ink truncate">
+                          {booking.userId?.name || "User unavailable"}
+                        </b>
+                        <span className="block text-[11px] text-mute truncate">
+                          {booking.userId?.email || "—"}
+                        </span>
+                        <span className="block text-[10.5px] text-mute/90">
+                          {booking.userId?.phone || "No phone"}
+                        </span>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <b className="block text-[15px] text-gold leading-tight">
+                          {rupees(booking.totalAmount)}
+                        </b>
+                        <span className="block text-[10.5px] text-mute mt-0.5">
+                          {booking.quantity} {booking.quantity > 1 ? "passes" : "pass"}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 px-0.5 text-[10.5px]">
+                      <span className="font-mono text-[11px] font-bold text-ink/90 tracking-[0.02em] whitespace-nowrap">
+                        {booking.passId}
+                      </span>
+                      <span className="text-mute whitespace-nowrap">
+                        Payment:{" "}
+                        <b className={`uppercase font-extrabold ${paymentColor}`}>
+                          {booking.paymentStatus}
+                        </b>
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 pt-0.5">
+                      {booking.status !== "confirmed" && (
+                        <button
+                          type="button"
+                          disabled={isUpdating}
+                          onClick={() => changeBookingStatus(booking, "confirmed")}
+                          className={`rounded-xl border border-[#326443] bg-[#173522] py-2 text-[11px] font-extrabold tracking-[0.04em] text-[#92d3a7] disabled:opacity-50 ${
+                            booking.status === "failed" || booking.status === "cancelled" ? "col-span-2" : ""
+                          }`}
+                        >
+                          {isUpdating ? "UPDATING…" : "MARK CONFIRMED"}
+                        </button>
+                      )}
+                      {booking.status !== "failed" && (
+                        <button
+                          type="button"
+                          disabled={isUpdating}
+                          onClick={() => changeBookingStatus(booking, "failed")}
+                          className={`rounded-xl border border-[#703e3e] bg-[#351c1c] py-2 text-[11px] font-extrabold tracking-[0.04em] text-[#ef9c91] disabled:opacity-50 ${
+                            booking.status === "confirmed" ? "col-span-2" : ""
+                          }`}
+                        >
+                          {isUpdating ? "UPDATING…" : "MARK FAILED"}
+                        </button>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
             </div>
-          )) : <div className="empty">Abhi koi booking nahi hai.</div>}
-        </section>
+          ) : (
+            <div className="py-12 text-center text-[12.5px] text-mute rounded-2xl border border-line bg-card">
+              Koi matching booking nahi mili.
+            </div>
+          )}
+        </div>
       )}
 
-      {adminTab === "users" && (
-        <section className="admin-section">
-          <h2>Registered users</h2>
-          {users.length ? users.map((user) => (
-            <div className="admin-item" key={user._id}>
-              <div className="registered-user">
-                <b>{user.name}</b>
-                <p>{user.email} · {user.phone || "No phone"}</p>
-                <p>Joined {formatEventDate(user.createdAt)}</p>
-              </div>
-              <div className="user-booking-stats">
-                <div><span>Total bookings</span><b>{user.bookingStats?.total ?? user.bookingCount ?? 0}</b></div>
-                <div className="confirmed-count"><span>Confirmed</span><b>{user.bookingStats?.confirmed ?? 0}</b></div>
-                <div className="failed-count"><span>Failed</span><b>{user.bookingStats?.failed ?? 0}</b></div>
-                <div><span>Pending</span><b>{user.bookingStats?.pending ?? 0}</b></div>
-                <div><span>Cancelled</span><b>{user.bookingStats?.cancelled ?? 0}</b></div>
-              </div>
+      {/* ===================== ADMIN USERS PAGE ===================== */}
+      {activeTab === "users" && (
+        <div className="space-y-3 pt-2">
+          <div className="flex items-center gap-2">
+            <input
+              type="search"
+              className="field !mt-0 flex-1 min-w-0 text-[12.5px] !py-2.5"
+              placeholder="Search name, email ya phone…"
+              value={userSearch}
+              onChange={(e) => setUserSearch(e.target.value)}
+            />
+            <span className="shrink-0 rounded-xl border border-line bg-card px-3 py-2.5 text-[11px] font-bold text-gold whitespace-nowrap">
+              {filteredUsers.length}
+            </span>
+          </div>
+
+          {loading && !users.length ? (
+            <div className="py-12 text-center text-[12.5px] text-mute">Users load ho rahe hain…</div>
+          ) : filteredUsers.length ? (
+            <div className="space-y-2.5">
+              {filteredUsers.map((member) => {
+                const initial = (member.name || "U").trim().charAt(0).toUpperCase();
+                const total = member.bookingStats?.total ?? member.bookingCount ?? 0;
+                const confirmed = member.bookingStats?.confirmed ?? 0;
+                const pending = member.bookingStats?.pending ?? 0;
+                const failed = member.bookingStats?.failed ?? 0;
+                return (
+                  <article
+                    key={member._id}
+                    className="rounded-2xl border border-line bg-card p-3.5 space-y-2.5"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-full border border-gold/40 bg-gold/10 text-gold font-serif text-[17px] font-bold flex items-center justify-center shrink-0">
+                        {initial}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <b className="text-[14.5px] text-ink truncate">{member.name}</b>
+                          <span className="shrink-0 text-[10px] font-bold text-mute whitespace-nowrap">
+                            {formatEventDate(member.createdAt)}
+                          </span>
+                        </div>
+                        <span className="block text-[11.5px] text-mute truncate mt-0.5">
+                          {member.email}
+                        </span>
+                        <span className="block text-[11px] text-gold/90 mt-0.5">
+                          {member.phone || "No phone added"}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-4 gap-1.5 text-center">
+                      {[
+                        ["Total", total, "text-ink", "border-line bg-[#0c0c0e]"],
+                        ["Confirmed", confirmed, "text-[#92d3a7]", confirmed > 0 ? "border-[#326443]/70 bg-[#173522]/40" : "border-line bg-[#0c0c0e]"],
+                        ["Pending", pending, "text-gold", pending > 0 ? "border-[#4a3d28] bg-[#2a2318]/50" : "border-line bg-[#0c0c0e]"],
+                        ["Failed", failed, "text-[#ef9c91]", failed > 0 ? "border-[#703e3e]/70 bg-[#351c1c]/40" : "border-line bg-[#0c0c0e]"],
+                      ].map(([label, val, color, box]) => (
+                        <div key={label} className={`rounded-xl border py-1.5 px-1 ${box}`}>
+                          <span className="block text-[8px] font-extrabold uppercase tracking-[0.04em] text-mute">
+                            {label}
+                          </span>
+                          <b className={`block text-[14.5px] mt-0.5 leading-tight ${color}`}>{val}</b>
+                        </div>
+                      ))}
+                    </div>
+                  </article>
+                );
+              })}
             </div>
-          )) : <div className="empty">Abhi koi registered user nahi hai.</div>}
-        </section>
+          ) : (
+            <div className="py-12 text-center text-[12.5px] text-mute rounded-2xl border border-line bg-card">
+              Koi matching user nahi mila.
+            </div>
+          )}
+        </div>
       )}
     </section>
   );

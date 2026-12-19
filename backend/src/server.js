@@ -7,7 +7,7 @@ try {
   const { PORT } = getEnv();
   await connectDatabase();
   startBookingExpirationWorker();
-  app.listen(PORT, () => console.log(`Secret Service API listening on port ${PORT}`));
+  app.listen(PORT, () => console.log(`✅ Secret Service API listening on port ${PORT}`));
 } catch (error) {
   console.error(error.message);
   process.exitCode = 1;
