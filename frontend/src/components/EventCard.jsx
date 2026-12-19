@@ -49,9 +49,15 @@ export default function EventCard({ event, onSelect, onNotify }) {
         type="button"
         onClick={() => onSelect(event)}
       >
-        <div className="art" style={{ "--a": event.artColorA, "--b": event.artColorB }}>
+        <div className="art !h-auto aspect-[16/9]" style={{ "--a": event.artColorA, "--b": event.artColorB }}>
           {event.images?.[0] && (
-            <img src={event.images[0]} alt="" loading="lazy" referrerPolicy="no-referrer" />
+            <img
+              src={event.images[0]}
+              alt={event.title}
+              loading="lazy"
+              referrerPolicy="no-referrer"
+              className="!opacity-100 !object-cover !object-center"
+            />
           )}
           <span className="badge">{event.category}</span>
           <span className="city-tag">{event.city}</span>

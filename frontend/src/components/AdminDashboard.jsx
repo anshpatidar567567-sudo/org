@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { dateTimeLocalValue, eventDateTime, formatEventDate, rupees } from "../utils.js";
+import ImageCropModal from "./ImageCropModal.jsx";
 
 const emptyForm = {
   eventId: "",
@@ -62,6 +63,7 @@ export default function AdminDashboard({
   const [formOpen, setFormOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [updatingBookingId, setUpdatingBookingId] = useState("");
+  const [cropState, setCropState] = useState(null);
   const [notice, setNotice] = useState("");
 
   const [eventSearch, setEventSearch] = useState("");
@@ -186,12 +188,12 @@ export default function AdminDashboard({
       onNotify("Sirf JPG, PNG ya WebP image choose karein.");
       return;
     }
-    if (file.size > 2 * 1024 * 1024) {
-      onNotify("Har image 2 MB se chhoti honi chahiye.");
+    if (file.size > 10 * 1024 * 1024) {
+      onNotify("Image 10 MB se chhoti honi chahiye.");
       return;
     }
     const reader = new FileReader();
-    reader.onload = () => updateImage(index, String(reader.result));
+    reader.onload = () => setCropState({ index, src: String(reader.result) });
     reader.onerror = () => onNotify("Image read nahi ho saki.");
     reader.readAsDataURL(file);
   }
@@ -523,28 +525,40 @@ export default function AdminDashboard({
               </Field>
 
               {form.images.map((image, index) => (
-                <Field key={index} label="Event image (Optional · JPG, PNG, WebP · max 2 MB)">
+                <Field key={index} label="Event image (Optional · 16:9 crop · JPG, PNG, WebP)">
                   {image && (
                     <img
                       src={image}
                       alt="Event preview"
-                      className="w-full h-[140px] object-cover rounded-xl mt-2 border border-line"
+                      className="w-full aspect-[16/9] object-cover object-center rounded-xl mt-2 border border-line"
                     />
                   )}
                   <input
                     className="field text-[12px]"
                     type="file"
                     accept="image/jpeg,image/png,image/webp"
-                    onChange={(e) => uploadImage(index, e.target.files?.[0])}
+                    onChange={(e) => {
+                      uploadImage(index, e.target.files?.[0]);
+                      e.target.value = "";
+                    }}
                   />
                   {image && (
-                    <button
-                      className="mt-2 rounded-full border border-line px-3 py-1 text-[10.5px] font-bold text-[#ef9c91]"
-                      type="button"
-                      onClick={() => updateImage(index, "")}
-                    >
-                      Remove image
-                    </button>
+                    <div className="flex items-center gap-2 mt-2">
+                      <button
+                        className="rounded-full border border-gold/45 bg-gold/10 px-3 py-1 text-[10.5px] font-bold text-gold"
+                        type="button"
+                        onClick={() => setCropState({ index, src: image })}
+                      >
+                        Crop image
+                      </button>
+                      <button
+                        className="rounded-full border border-line px-3 py-1 text-[10.5px] font-bold text-[#ef9c91]"
+                        type="button"
+                        onClick={() => updateImage(index, "")}
+                      >
+                        Remove image
+                      </button>
+                    </div>
                   )}
                 </Field>
               ))}
@@ -972,6 +986,16 @@ export default function AdminDashboard({
             </div>
           )}
         </div>
+      )}
+      {cropState && (
+        <ImageCropModal
+          imageSrc={cropState.src}
+          onCancel={() => setCropState(null)}
+          onCrop={(croppedUrl) => {
+            updateImage(cropState.index, croppedUrl);
+            setCropState(null);
+          }}
+        />
       )}
     </section>
   );

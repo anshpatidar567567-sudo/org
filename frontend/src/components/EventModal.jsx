@@ -115,7 +115,7 @@ export default function EventModal({
                 alt={event.title}
                 loading="lazy"
                 referrerPolicy="no-referrer"
-                className="w-full h-[185px] object-cover rounded-2xl border border-line/70 block"
+                className="w-full aspect-[16/9] object-cover object-center rounded-2xl border border-line/70 block"
               />
             </div>
           )}
