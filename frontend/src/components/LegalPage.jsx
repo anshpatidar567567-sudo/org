@@ -47,7 +47,7 @@ const termsSections = [
     body: "A booking pass is valid only after confirmed online payment and displays an active QR code. Passes are non-transferable unless approved in writing by the organizers. Duplicate, altered, or resold passes will be rejected at entry.",
   },
   {
-    title: "5. Strict Non-Refundable Payment Policy",
+    title: "5. Payment Policy",
     highlight: false,
     body: "All payments made on Secret Service — including pass charges, vetting fees, and platform fees — are strictly non-refundable under all circumstances. This applies even if an event is cancelled, postponed, rescheduled, moved to another venue, or cannot take place for any reason (including force majeure, venue restrictions, weather, low turnout, or operational issues). No refunds will also be issued if you choose not to attend, arrive late, or are denied entry for violating event rules.",
   },
