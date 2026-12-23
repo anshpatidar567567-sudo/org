@@ -252,9 +252,7 @@ export default function EventModal({
               <span>Total</span>
               <span className="text-gold">{rupees(subtotal + fee)}</span>
             </div>
-            <div className="text-[9.5px] text-mute text-right">
-              LGPay online payment
-            </div>
+            
           </div>
 
           <button
@@ -270,23 +268,9 @@ export default function EventModal({
               : `PAY ${rupees(subtotal + fee)} & BOOK`}
           </button>
 
-          <p className="text-[10px] text-mute text-center mt-2 leading-snug">
-            All payments are non-refundable.{" "}
-            {onOpenPrivacy && (
-              <button
-                type="button"
-                onClick={onOpenPrivacy}
-                className="text-gold underline underline-offset-2 font-semibold"
-              >
-                Terms &amp; Privacy
-              </button>
-            )}
-          </p>
-
           <div className="mt-3 pb-[env(safe-area-inset-bottom)] flex items-center justify-between gap-2.5 rounded-xl border border-[#d9b77a35] bg-[#d9b77a0b] px-3 py-2">
             <p className="text-[10px] leading-snug text-[#c9c5bd] flex-1">
-              Message us on Telegram for the
-              exact venue location.
+              Message us on Telegram for the exact venue location.
             </p>
             <a
               className="venue-info-telegram shrink-0 !min-h-[30px] !px-2.5 !py-1 !text-[9.5px]"
