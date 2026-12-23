@@ -1,5 +1,12 @@
-const configuredApiBase = import.meta.env.VITE_API_BASE_URL;
-export const API_BASE = (configuredApiBase || "http://localhost:4000").replace(/\/+$/, "");
+const configuredApiBase = import.meta.env.VITE_API_BASE_URL?.trim();
+const isLocalHost =
+  typeof window !== "undefined" &&
+  ["localhost", "127.0.0.1"].includes(window.location.hostname);
+
+export const API_BASE = (
+  configuredApiBase ||
+  (isLocalHost ? "http://localhost:4000" : window.location.origin)
+).replace(/\/+$/, "");
 
 export async function api(path, options = {}, token) {
   const headers = { Accept: "application/json", ...(options.headers || {}) };
