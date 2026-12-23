@@ -17,7 +17,7 @@ export const requireAuth = asyncRoute(async (req, _res, next) => {
     throw new ApiError(401, "INVALID_TOKEN", "Your session is invalid or expired.");
   }
 
-  const user = await User.findById(payload.sub).select("_id name email role disabledAt");
+  const user = await User.findById(payload.sub).select("_id name email phone role disabledAt");
   if (!user || user.disabledAt) {
     throw new ApiError(401, "INVALID_SESSION", "This account is unavailable.");
   }

@@ -2,11 +2,12 @@ import mongoose from "mongoose";
 
 const userSchema = new mongoose.Schema(
   {
-    name: { type: String, required: true, trim: true, minlength: 2, maxlength: 80 },
-    email: { type: String, required: true, unique: true, lowercase: true, trim: true, maxlength: 254 },
-    phone: { type: String, trim: true, maxlength: 30, default: "" },
-    passwordHash: { type: String, required: true, select: false },
+    name: { type: String, required: true, trim: true, minlength: 2, maxlength: 80, default: "Guest" },
+    email: { type: String, unique: true, sparse: true, lowercase: true, trim: true, maxlength: 254, default: undefined },
+    phone: { type: String, unique: true, sparse: true, trim: true, maxlength: 30, default: undefined },
+    passwordHash: { type: String, select: false, default: undefined },
     role: { type: String, enum: ["user", "admin"], default: "user", required: true },
+    isGuest: { type: Boolean, default: false },
     ageConfirmedAt: { type: Date, required: true },
     disabledAt: { type: Date, default: null },
   },

@@ -54,6 +54,8 @@ export default function AdminDashboard({
   onNotify,
 }) {
   const [summary, setSummary] = useState(null);
+  const [gatewaySetting, setGatewaySetting] = useState(null);
+  const [switchingGateway, setSwitchingGateway] = useState(false);
   const [events, setEvents] = useState([]);
   const [bookings, setBookings] = useState([]);
   const [users, setUsers] = useState([]);
@@ -97,7 +99,10 @@ export default function AdminDashboard({
   useEffect(() => {
     let active = true;
     setLoading(true);
-    const jobs = [request("/api/admin/summary")];
+    const jobs = [
+      request("/api/admin/summary"),
+      ...(activeTab === "dashboard" ? [request("/api/admin/settings/payment-gateway")] : []),
+    ];
     if (activeTab === "events" || activeTab === "dashboard") {
       jobs.push(request("/api/admin/events?limit=100"));
     } else if (activeTab === "bookings") {
@@ -107,13 +112,17 @@ export default function AdminDashboard({
     }
 
     Promise.all(jobs)
-      .then(([summaryResult, listResult]) => {
+      .then((results) => {
         if (!active) return;
+        const summaryResult = results[0];
         setSummary(summaryResult.data);
-        if (listResult) {
-          if (activeTab === "events" || activeTab === "dashboard") setEvents(listResult.data);
-          else if (activeTab === "bookings") setBookings(listResult.data);
-          else if (activeTab === "users") setUsers(listResult.data);
+        if (activeTab === "dashboard") {
+          setGatewaySetting(results[1]?.data || null);
+          if (results[2]) setEvents(results[2].data);
+        } else if (results[1]) {
+          if (activeTab === "events") setEvents(results[1].data);
+          else if (activeTab === "bookings") setBookings(results[1].data);
+          else if (activeTab === "users") setUsers(results[1].data);
         }
         setNotice("");
       })
@@ -317,6 +326,24 @@ export default function AdminDashboard({
     }
   }
 
+  async function switchPaymentGateway(nextGateway) {
+    if (!nextGateway || gatewaySetting?.activeGateway === nextGateway) return;
+    setSwitchingGateway(true);
+    try {
+      const result = await request("/api/admin/settings/payment-gateway", {
+        method: "PATCH",
+        body: JSON.stringify({ activeGateway: nextGateway }),
+      });
+      setGatewaySetting(result.data);
+      const label = nextGateway === "razorpay" ? "Razorpay" : "LGPay";
+      onNotify(`${label} is now the active payment gateway.`);
+    } catch (error) {
+      onNotify(error.message);
+    } finally {
+      setSwitchingGateway(false);
+    }
+  }
+
   return (
     <section className="w-full max-w-[430px] mx-auto min-h-[100dvh] bg-bg px-4 pt-2 pb-[calc(108px+env(safe-area-inset-bottom))]" id="admin">
       {notice && <div className="notice mb-3">{notice}</div>}
@@ -349,6 +376,54 @@ export default function AdminDashboard({
               →
             </span>
           </button>
+
+          {gatewaySetting && (
+            <div className="rounded-2xl border border-line bg-card p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="caps text-[9px] text-gold">Active Payment Gateway</span>
+                <span className="text-[10px] font-bold text-mute">Only 1 active</span>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {[
+                  { id: "lgpay", label: "LGPay", ready: gatewaySetting.configured?.lgpay },
+                  { id: "razorpay", label: "Razorpay", ready: gatewaySetting.configured?.razorpay },
+                ].map((gw) => {
+                  const isActive = gatewaySetting.activeGateway === gw.id;
+                  return (
+                    <button
+                      key={gw.id}
+                      type="button"
+                      disabled={switchingGateway}
+                      onClick={() => switchPaymentGateway(gw.id)}
+                      className={`rounded-xl border px-3 py-2.5 text-left transition-colors disabled:opacity-60 ${
+                        isActive
+                          ? "border-gold bg-gold/15 text-ink"
+                          : "border-line bg-[#0c0c0e] text-mute hover:border-line/80"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <b className={`text-[13px] ${isActive ? "text-gold" : "text-ink/80"}`}>
+                          {gw.label}
+                        </b>
+                        <span
+                          className={`w-2 h-2 rounded-full ${
+                            isActive ? "bg-[#92d3a7]" : "bg-white/20"
+                          }`}
+                        />
+                      </div>
+                      <span
+                        className={`block text-[10px] font-bold mt-1 ${
+                          gw.ready ? "text-[#92d3a7]" : "text-[#ef9c91]"
+                        }`}
+                      >
+                        {gw.ready ? "Keys ready" : "Keys missing"}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {summary && (
             <div className="grid grid-cols-2 gap-2.5">

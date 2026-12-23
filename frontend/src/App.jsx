@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api.js";
 import AdminDashboard from "./components/AdminDashboard.jsx";
-import AuthModal from "./components/AuthModal.jsx";
+import AdminLoginPage from "./components/AdminLoginPage.jsx";
 import BookingsView from "./components/BookingsView.jsx";
 import BrandLogo from "./components/BrandLogo.jsx";
 import EventCard from "./components/EventCard.jsx";
 import EventModal from "./components/EventModal.jsx";
+import GuestAuthModal from "./components/GuestAuthModal.jsx";
+import LegalPage from "./components/LegalPage.jsx";
 import { ConfirmDialog, NoticeDialog } from "./components/Dialog.jsx";
-import { PAYMENT_WINDOW_MS } from "./utils.js";
+import { PAYMENT_WINDOW_MS, rupees } from "./utils.js";
+import { loadRazorpayScript } from "./utils/razorpay.js";
 
 const categories = ["All", "Couples", "Singles Meetup", "Close Circle"];
 const ageConfirmationKey = "secretServiceAgeConfirmed";
@@ -62,8 +65,14 @@ export default function App() {
   const [quantity, setQuantity] = useState(1);
   const [ticketUnit, setTicketUnit] = useState("per_person");
   const [paymentBusy, setPaymentBusy] = useState(false);
-  const [authOpen, setAuthOpen] = useState(false);
-  const [authMode, setAuthMode] = useState("login");
+  const [guestAuthOpen, setGuestAuthOpen] = useState(false);
+  const [guestAuthMode, setGuestAuthMode] = useState("booking");
+  const [isAdminLoginRoute, setIsAdminLoginRoute] = useState(
+    () => window.location.pathname.replace(/\/+$/, "") === "/adminlogin",
+  );
+  const [isPrivacyRoute, setIsPrivacyRoute] = useState(
+    () => window.location.pathname.replace(/\/+$/, "") === "/privacy",
+  );
   const [notice, setNotice] = useState("");
   const [confirmation, setConfirmation] = useState(null);
 
@@ -318,9 +327,26 @@ export default function App() {
     window.scrollTo(0, 0);
   };
 
-  const openAuth = (mode = "login") => {
-    setAuthMode(mode);
-    setAuthOpen(true);
+  useEffect(() => {
+    const syncRoute = () => {
+      const path = window.location.pathname.replace(/\/+$/, "");
+      setIsAdminLoginRoute(path === "/adminlogin");
+      setIsPrivacyRoute(path === "/privacy");
+    };
+    window.addEventListener("popstate", syncRoute);
+    return () => window.removeEventListener("popstate", syncRoute);
+  }, []);
+
+  const openPrivacyPage = () => {
+    setSelectedEvent(null);
+    window.history.pushState({}, "", "/privacy");
+    setIsPrivacyRoute(true);
+    window.scrollTo(0, 0);
+  };
+
+  const openGuestAuth = (mode = "booking") => {
+    setGuestAuthMode(mode);
+    setGuestAuthOpen(true);
   };
 
   const confirmAge = () => {
@@ -340,8 +366,96 @@ export default function App() {
     });
   };
 
-  async function submitAuth(values) {
-    const result = await api(`/api/auth/${authMode === "register" ? "register" : "login"}`, {
+  function openLgPayCheckout(data) {
+    const payUrl = data?.order?.payUrl;
+    if (!payUrl) throw new Error("LGPay payment URL was not returned.");
+    window.location.assign(payUrl);
+  }
+
+  async function openRazorpayCheckout(data, authToken) {
+    await loadRazorpayScript();
+    const { order, booking } = data;
+    if (!order?.id || !order?.keyId) {
+      throw new Error("Razorpay checkout details were not returned.");
+    }
+
+    await new Promise((resolve, reject) => {
+      const checkout = new window.Razorpay({
+        key: order.keyId,
+        amount: order.amount,
+        currency: order.currency || "INR",
+        name: "Secret Service",
+        description: `Pass ${booking?.passId || ""}`,
+        order_id: order.id,
+        prefill: {
+          email: user?.email || undefined,
+          contact: user?.phone || undefined,
+        },
+        theme: { color: "#d9b77a" },
+        handler: async (response) => {
+          try {
+            await api("/api/payment/razorpay/verify", {
+              method: "POST",
+              body: JSON.stringify({
+                bookingId: booking?._id,
+                razorpay_order_id: response.razorpay_order_id,
+                razorpay_payment_id: response.razorpay_payment_id,
+                razorpay_signature: response.razorpay_signature,
+              }),
+            }, authToken);
+            await refreshPublicEvents();
+            await api("/api/bookings/mine?limit=100", {}, authToken)
+              .then((res) => setBookings(res.data))
+              .catch(() => {});
+            setNotice(`Payment successful! Your pass ${booking?.passId || ""} is confirmed.`);
+            resolve();
+          } catch (error) {
+            reject(error);
+          }
+        },
+        modal: {
+          ondismiss: () => {
+            resolve();
+          },
+        },
+      });
+      checkout.on("payment.failed", (failure) => {
+        const message = failure?.error?.description || "Payment failed. Please try again.";
+        reject(new Error(message));
+      });
+      checkout.open();
+    });
+  }
+
+  async function openPaymentCheckout(data, authToken) {
+    if (data?.provider === "razorpay" || (data?.order?.keyId && !data?.order?.payUrl)) {
+      await openRazorpayCheckout(data, authToken);
+      return;
+    }
+    openLgPayCheckout(data);
+  }
+
+  async function performBooking(authToken) {
+    setPaymentBusy(true);
+    try {
+      const result = await api("/api/bookings", {
+        method: "POST",
+        body: JSON.stringify({ eventId: selectedEvent._id, quantity, ticketUnit }),
+      }, authToken);
+      await refreshPublicEvents();
+      setSelectedEvent(null);
+      setView("bookings");
+      await openPaymentCheckout(result.data, authToken);
+    } catch (error) {
+      if (error.status === 401 && authToken) clearSession();
+      setNotice(error.message);
+    } finally {
+      setPaymentBusy(false);
+    }
+  }
+
+  async function submitGuestAuth(values) {
+    const result = await api("/api/auth/guest", {
       method: "POST",
       body: JSON.stringify(values),
     });
@@ -351,15 +465,38 @@ export default function App() {
     sessionStorage.removeItem("secretServiceToken");
     setToken(result.data.token);
     setUser(result.data.user);
-    setAuthOpen(false);
+    setGuestAuthOpen(false);
     setBookingsError("");
-    if (result.data.user.role === "admin") {
-      setActiveView("admin");
-      window.scrollTo(0, 0);
+
+    if (guestAuthMode === "booking" && selectedEvent) {
+      await performBooking(result.data.token);
+      return;
     }
+
     api("/api/bookings/mine?limit=100", {}, result.data.token)
       .then((bookingResult) => setBookings(bookingResult.data))
       .catch((error) => setBookingsError(error.message));
+  }
+
+  async function submitAdminLogin(values) {
+    const result = await api("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify(values),
+    });
+    if (result.data.user?.role !== "admin") {
+      throw new Error("This account does not have administrator access.");
+    }
+    skipNextMeCheckRef.current = true;
+    localStorage.setItem("secretServiceToken", result.data.token);
+    localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(result.data.user));
+    sessionStorage.removeItem("secretServiceToken");
+    setToken(result.data.token);
+    setUser(result.data.user);
+    setBookingsError("");
+    window.history.replaceState({}, "", "/");
+    setIsAdminLoginRoute(false);
+    setActiveView("admin");
+    window.scrollTo(0, 0);
   }
 
   const selectEvent = (event) => {
@@ -390,26 +527,10 @@ export default function App() {
 
   async function createBooking() {
     if (!user) {
-      setSelectedEvent(null);
-      openAuth("login");
+      openGuestAuth("booking");
       return;
     }
-    setPaymentBusy(true);
-    try {
-      const eventTitle = selectedEvent.title;
-      const result = await request("/api/bookings", {
-        method: "POST",
-        body: JSON.stringify({ eventId: selectedEvent._id, quantity, ticketUnit }),
-      });
-      await refreshPublicEvents();
-      setSelectedEvent(null);
-      setView("bookings");
-      openLgPayCheckout(result.data);
-    } catch (error) {
-      setNotice(error.message);
-    } finally {
-      setPaymentBusy(false);
-    }
+    await performBooking(token);
   }
 
   async function resumePayment(bookingId) {
@@ -417,7 +538,11 @@ export default function App() {
       const result = await request(`/api/bookings/${encodeURIComponent(bookingId)}/checkout`, {
         method: "POST",
       });
-      openLgPayCheckout(result.data);
+      if (result?.data?.order) {
+        await openPaymentCheckout(result.data, token);
+      } else {
+        await loadBookings();
+      }
     } catch (error) {
       await loadBookings();
       throw error;
@@ -443,6 +568,42 @@ export default function App() {
       : activeView === "admin-users"
         ? "users"
         : "dashboard";
+
+  if (isAdminLoginRoute) {
+    return (
+      <>
+        <AdminLoginPage
+          onSubmit={submitAdminLogin}
+          onBack={() => {
+            window.history.pushState({}, "", "/");
+            setIsAdminLoginRoute(false);
+            setActiveView("home");
+          }}
+        />
+        <NoticeDialog message={notice} onClose={() => setNotice("")} />
+      </>
+    );
+  }
+
+  if (isPrivacyRoute) {
+    return (
+      <LegalPage
+        onBack={() => {
+          window.history.pushState({}, "", "/");
+          setIsPrivacyRoute(false);
+          window.scrollTo(0, 0);
+        }}
+      />
+    );
+  }
+
+  const selectedPrice = selectedEvent
+    ? (ticketUnit === "per_couple"
+      ? (selectedEvent.pricePerCouple ?? (selectedEvent.ticketUnit === "per_couple" ? selectedEvent.price : 0))
+      : (selectedEvent.pricePerPerson ?? (selectedEvent.ticketUnit === "per_person" ? selectedEvent.price : 0)))
+    : 0;
+  const selectedSubtotal = (selectedPrice || 0) * quantity;
+  const selectedTotalLabel = selectedEvent ? rupees(selectedSubtotal + Math.round(selectedSubtotal * 0.05)) : "";
 
   return (
     <>
@@ -506,9 +667,11 @@ export default function App() {
               )}
             </div>
             )}
-            <button className="auth-button" type="button" onClick={user ? signOut : () => openAuth("login")}>
-              {user ? "SIGN OUT" : "SIGN IN"}
-            </button>
+            {user && (
+              <button className="auth-button" type="button" onClick={signOut}>
+                SIGN OUT
+              </button>
+            )}
           </div>
         </header>
 
@@ -607,6 +770,15 @@ export default function App() {
               {user ? "MEMBERSHIP APPLICATIONS COMING SOON" : "APPLY FOR VETTING"}
             </button>
           </div>
+          <div className="mt-5 text-center">
+            <button
+              type="button"
+              onClick={openPrivacyPage}
+              className="text-[11px] font-semibold text-mute hover:text-gold underline underline-offset-4 transition-colors"
+            >
+              Privacy Policy &amp; Terms (Non-Refundable)
+            </button>
+          </div>
         </section>
 
         <BookingsView
@@ -614,7 +786,7 @@ export default function App() {
           user={user}
           bookings={bookings}
           error={bookingsError}
-          onSignIn={() => openAuth("login")}
+          onSignIn={() => openGuestAuth("passes")}
           onBrowse={() => setView("home")}
           onCancel={cancelBooking}
           onResume={resumePayment}
@@ -693,6 +865,15 @@ export default function App() {
               </svg>
               TELEGRAM
             </a>
+          </div>
+          <div className="mt-4 text-center">
+            <button
+              type="button"
+              onClick={openPrivacyPage}
+              className="text-[11.5px] font-semibold text-gold hover:underline underline-offset-4"
+            >
+              Read Privacy Policy &amp; Terms &amp; Conditions →
+            </button>
           </div>
         </section>
       </main>
@@ -836,14 +1017,14 @@ export default function App() {
         ticketUnit={ticketUnit}
         onTicketUnitChange={setTicketUnit}
         onBook={createBooking}
+        onOpenPrivacy={openPrivacyPage}
       />
-      {authOpen && (
-        <AuthModal
-          key={authMode}
-          mode={authMode}
-          onClose={() => setAuthOpen(false)}
-          onToggle={() => setAuthMode((current) => current === "login" ? "register" : "login")}
-          onSubmit={submitAuth}
+      {guestAuthOpen && (
+        <GuestAuthModal
+          mode={guestAuthMode}
+          totalLabel={guestAuthMode === "booking" ? selectedTotalLabel : ""}
+          onClose={() => setGuestAuthOpen(false)}
+          onSubmit={submitGuestAuth}
         />
       )}
       <NoticeDialog message={notice} onClose={() => setNotice("")} />

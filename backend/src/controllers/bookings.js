@@ -4,6 +4,8 @@ import Booking from "../models/booking.js";
 import Event from "../models/event.js";
 import User from "../models/user.js";
 import { createLgPayOrder, getLgPayConfig, queryLgPayOrder } from "../services/lgpay.js";
+import { createRazorpayOrder, getRazorpayConfig } from "../services/razorpay.js";
+import { getActivePaymentGateway } from "../models/payment-setting.js";
 import {
   failUnpaidBooking,
   markBookingPaid,
@@ -61,7 +63,13 @@ async function reserveEvent(session, eventId, quantity) {
 }
 
 export async function createBooking(req, res) {
-  const { serverUrl } = getLgPayConfig();
+  const activeGateway = await getActivePaymentGateway();
+  if (activeGateway === "razorpay") {
+    getRazorpayConfig();
+  } else {
+    getLgPayConfig();
+  }
+
   const session = await mongoose.startSession();
   let booking;
   try {
@@ -93,6 +101,7 @@ export async function createBooking(req, res) {
           subtotal,
           platformFee,
           totalAmount: subtotal + platformFee,
+          paymentProvider: activeGateway,
         }],
         { session },
       );
@@ -103,6 +112,52 @@ export async function createBooking(req, res) {
   }
 
   const bookingId = booking._id;
+  if (activeGateway === "razorpay") {
+    const { keyId } = getRazorpayConfig();
+    let order;
+    try {
+      order = await createRazorpayOrder({
+        amountPaise: booking.totalAmount * 100,
+        receipt: booking.passId,
+        notes: { passId: booking.passId, bookingId: String(booking._id) },
+      });
+      booking = await Booking.findOneAndUpdate(
+        { _id: booking._id, status: "pending", paymentStatus: "unpaid" },
+        {
+          $set: {
+            paymentProvider: "razorpay",
+            razorpayOrderId: order.id,
+            paymentExpiresAt: new Date(Date.now() + PAYMENT_WINDOW_MS),
+          },
+        },
+        { returnDocument: "after" },
+      );
+      if (!booking) throw new Error("Could not link the Razorpay order to the booking.");
+    } catch (error) {
+      try {
+        await failUnpaidBooking(bookingId);
+      } catch (cleanupError) {
+        console.error("Could not release capacity after Razorpay order creation failed.", cleanupError);
+      }
+      console.error("Razorpay order creation failed.", { code: error?.code, message: error?.message });
+      throw new ApiError(502, "PAYMENT_ORDER_FAILED", "Could not start Razorpay payment. Please try again.");
+    }
+
+    return res.status(201).json({
+      data: {
+        provider: "razorpay",
+        booking,
+        order: {
+          id: order.id,
+          amount: order.amount,
+          currency: order.currency || "INR",
+          keyId,
+        },
+      },
+    });
+  }
+
+  const { serverUrl } = getLgPayConfig();
   let order;
   try {
     order = await createLgPayOrder({
@@ -116,6 +171,7 @@ export async function createBooking(req, res) {
       { _id: booking._id, status: "pending", paymentStatus: "unpaid" },
       {
         $set: {
+          paymentProvider: "lgpay",
           lgpayOrderId: order.orderSn,
           lgpayPayUrl: order.payUrl,
           paymentExpiresAt: new Date(Date.now() + PAYMENT_WINDOW_MS),
@@ -137,6 +193,7 @@ export async function createBooking(req, res) {
 
   return res.status(201).json({
     data: {
+      provider: "lgpay",
       booking,
       order: { id: order.orderSn, payUrl: order.payUrl, amount: booking.totalAmount * 100, currency: "INR" },
     },
@@ -145,7 +202,6 @@ export async function createBooking(req, res) {
 
 export async function resumeBookingCheckout(req, res) {
   if (!mongoose.isValidObjectId(req.params.id)) throw new ApiError(400, "INVALID_ID", "Booking ID is invalid.");
-  getLgPayConfig();
   const booking = await Booking.findOne({
     _id: req.params.id,
     userId: req.user.id,
@@ -156,6 +212,27 @@ export async function resumeBookingCheckout(req, res) {
   if (booking.status === "failed") {
     throw new ApiError(410, "PAYMENT_WINDOW_EXPIRED", "The 30-second payment window expired. Please create a new booking.");
   }
+
+  if (booking.paymentProvider === "razorpay" || booking.razorpayOrderId) {
+    if (booking.status !== "pending" || booking.paymentStatus !== "unpaid" || !booking.razorpayOrderId) {
+      throw new ApiError(404, "PAYMENT_ORDER_NOT_FOUND", "An unpaid payment order for this booking was not found.");
+    }
+    const { keyId } = getRazorpayConfig();
+    return res.json({
+      data: {
+        provider: "razorpay",
+        booking,
+        order: {
+          id: booking.razorpayOrderId,
+          amount: booking.totalAmount * 100,
+          currency: "INR",
+          keyId,
+        },
+      },
+    });
+  }
+
+  getLgPayConfig();
   if (booking.status !== "pending" || booking.paymentStatus !== "unpaid" || !booking.lgpayOrderId) {
     throw new ApiError(404, "PAYMENT_ORDER_NOT_FOUND", "An unpaid payment order for this booking was not found.");
   }
@@ -179,6 +256,7 @@ export async function resumeBookingCheckout(req, res) {
   }
   return res.json({
     data: {
+      provider: "lgpay",
       booking,
       order: { id: booking.lgpayOrderId, payUrl: booking.lgpayPayUrl, amount: booking.totalAmount * 100, currency: "INR" },
     },
@@ -212,6 +290,7 @@ export async function cancelMyBooking(req, res) {
           status: "pending",
           paymentStatus: "unpaid",
           lgpayOrderId: null,
+          razorpayOrderId: null,
         },
         { $set: { status: "cancelled" } },
         { returnDocument: "after", session },

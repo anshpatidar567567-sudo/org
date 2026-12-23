@@ -11,6 +11,7 @@ import eventRoutes from "./routes/events.js";
 import { errorHandler, notFound } from "./middleware/error-handler.js";
 import { ApiError } from "./utils/api-error.js";
 import lgpayRoutes from "./routes/lgpay.js";
+import razorpayRoutes from "./routes/razorpay.js";
 
 const app = express();
 const allowedOrigins = (process.env.CLIENT_ORIGINS ?? "")
@@ -37,6 +38,7 @@ app.get("/api/health", (_req, res) => {
 });
 app.use("/api/auth", authRoutes);
 app.use("/api/payment/lgpay", lgpayRoutes);
+app.use("/api/payment/razorpay", razorpayRoutes);
 app.use("/api/events", eventRoutes);
 app.use("/api/bookings", bookingRoutes);
 app.use("/api/admin", adminRoutes);

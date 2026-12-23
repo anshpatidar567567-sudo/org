@@ -115,9 +115,9 @@ export default function BookingsView({ active, user, bookings, error, onSignIn, 
             <span />
           </div>
           <p className="caps pass-empty-label">Member access</p>
-          <h2>Unlock <em>your passes.</em></h2>
-          <p>View your bookings and private event details.</p>
-          <button className="pass-signin" type="button" onClick={onSignIn}>SIGN IN</button>
+          <h2>Find <em>your passes.</em></h2>
+          <p>Enter your email or phone number to view your booked passes.</p>
+          <button className="pass-signin" type="button" onClick={onSignIn}>FIND MY PASSES</button>
         </div>
       </section>
       </>
@@ -220,7 +220,7 @@ export default function BookingsView({ active, user, bookings, error, onSignIn, 
                     VIEW QR PASS →
                   </button>
                 )}
-                {booking.status === "pending" && booking.paymentStatus === "unpaid" && booking.lgpayOrderId && (
+                {booking.status === "pending" && booking.paymentStatus === "unpaid" && (booking.lgpayOrderId || booking.razorpayOrderId) && (
                   <button
                     className="cta !mt-0 !py-2.5 !rounded-xl !text-[11.5px] !shadow-[3px_3px_0_var(--gold)]"
                     type="button"
@@ -230,7 +230,7 @@ export default function BookingsView({ active, user, bookings, error, onSignIn, 
                     {busyId === booking._id ? "PLEASE WAIT…" : `PAY ${rupees(booking.totalAmount)} & BOOK`}
                   </button>
                 )}
-                {booking.status === "pending" && !booking.lgpayOrderId && (
+                {booking.status === "pending" && !booking.lgpayOrderId && !booking.razorpayOrderId && (
                   <button
                     className="w-full rounded-xl border border-[#703e3e] bg-[#2a1818] py-2 text-[11px] font-extrabold text-[#ef9c91]"
                     type="button"

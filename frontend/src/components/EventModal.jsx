@@ -14,6 +14,7 @@ export default function EventModal({
   ticketUnit,
   onTicketUnitChange,
   onBook,
+  onOpenPrivacy,
 }) {
   const [descExpanded, setDescExpanded] = useState(false);
   const {
@@ -266,18 +267,25 @@ export default function EventModal({
               ? soldOut
                 ? "SOLD OUT"
                 : "BOOKING CLOSED"
-              : user
-                ? `PAY ${rupees(subtotal + fee)} & BOOK`
-                : "SIGN IN TO PAY"}
+              : `PAY ${rupees(subtotal + fee)} & BOOK`}
           </button>
 
           <p className="text-[10px] text-mute text-center mt-2 leading-snug">
-            Online payment is required to confirm your booking.
+            All payments are non-refundable.{" "}
+            {onOpenPrivacy && (
+              <button
+                type="button"
+                onClick={onOpenPrivacy}
+                className="text-gold underline underline-offset-2 font-semibold"
+              >
+                Terms &amp; Privacy
+              </button>
+            )}
           </p>
 
-          <div className="mt-2 pb-[env(safe-area-inset-bottom)] flex items-center justify-between gap-2.5 rounded-xl border border-[#d9b77a35] bg-[#d9b77a0b] px-3 py-2">
+          <div className="mt-3 pb-[env(safe-area-inset-bottom)] flex items-center justify-between gap-2.5 rounded-xl border border-[#d9b77a35] bg-[#d9b77a0b] px-3 py-2">
             <p className="text-[10px] leading-snug text-[#c9c5bd] flex-1">
-              After your booking is confirmed, message us on Telegram for the
+              Message us on Telegram for the
               exact venue location.
             </p>
             <a

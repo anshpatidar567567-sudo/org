@@ -11,6 +11,8 @@ const envSchema = z.object({
   LGPAY_APP_ID: z.string().default(""),
   LGPAY_KEY: z.string().default(""),
   LGPAY_TRADE_TYPE: z.string().default(""),
+  RAZORPAY_KEY_ID: z.string().default(""),
+  RAZORPAY_KEY_SECRET: z.string().default(""),
   SERVER_URL: z.string().url().default(""),
 });
 

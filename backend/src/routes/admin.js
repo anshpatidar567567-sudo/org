@@ -16,9 +16,17 @@ import { validateBody } from "../middleware/validate.js";
 import { createEventSchema, updateEventSchema } from "../schemas/event.js";
 import { updateBookingStatusSchema } from "../schemas/booking.js";
 import { asyncRoute } from "../utils/async-route.js";
+import { z } from "zod";
 import Booking from "../models/booking.js";
 import Event from "../models/event.js";
 import User from "../models/user.js";
+import {
+  getActivePaymentGateway,
+  PAYMENT_GATEWAYS,
+  setActivePaymentGateway,
+} from "../models/payment-setting.js";
+import { getEnv } from "../config/env.js";
+import { isRazorpayConfigured } from "../services/razorpay.js";
 
 const router = Router();
 
@@ -61,6 +69,42 @@ router.get("/summary", asyncRoute(async (_req, res) => {
     },
   });
 }));
+
+const gatewaySettingSchema = z.object({
+  activeGateway: z.enum(PAYMENT_GATEWAYS),
+});
+
+function getGatewayConfigStatus() {
+  const env = getEnv();
+  return {
+    lgpay: Boolean(env.LGPAY_APP_ID && env.LGPAY_KEY && env.SERVER_URL),
+    razorpay: isRazorpayConfigured(),
+  };
+}
+
+router.get("/settings/payment-gateway", asyncRoute(async (_req, res) => {
+  const activeGateway = await getActivePaymentGateway();
+  return res.json({
+    data: {
+      activeGateway,
+      configured: getGatewayConfigStatus(),
+    },
+  });
+}));
+
+router.patch(
+  "/settings/payment-gateway",
+  validateBody(gatewaySettingSchema),
+  asyncRoute(async (req, res) => {
+    const activeGateway = await setActivePaymentGateway(req.body.activeGateway);
+    return res.json({
+      data: {
+        activeGateway,
+        configured: getGatewayConfigStatus(),
+      },
+    });
+  }),
+);
 
 router.get("/events", asyncRoute(listAdminEvents));
 router.post("/events", validateBody(createEventSchema), asyncRoute(createEvent));
