@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { dateTimeLocalValue, eventDateTime, formatEventDate, rupees } from "../utils.js";
-import ImageCropModal from "./ImageCropModal.jsx";
 
 const emptyForm = {
   eventId: "",
@@ -63,7 +62,6 @@ export default function AdminDashboard({
   const [formOpen, setFormOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [updatingBookingId, setUpdatingBookingId] = useState("");
-  const [cropState, setCropState] = useState(null);
   const [notice, setNotice] = useState("");
 
   const [eventSearch, setEventSearch] = useState("");
@@ -185,16 +183,16 @@ export default function AdminDashboard({
   function uploadImage(index, file) {
     if (!file) return;
     if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
-      onNotify("Sirf JPG, PNG ya WebP image choose karein.");
+      onNotify("Please choose a JPG, PNG, or WebP image.");
       return;
     }
-    if (file.size > 10 * 1024 * 1024) {
-      onNotify("Image 10 MB se chhoti honi chahiye.");
+    if (file.size > 2 * 1024 * 1024) {
+      onNotify("Image must be smaller than 2 MB.");
       return;
     }
     const reader = new FileReader();
-    reader.onload = () => setCropState({ index, src: String(reader.result) });
-    reader.onerror = () => onNotify("Image read nahi ho saki.");
+    reader.onload = () => updateImage(index, String(reader.result));
+    reader.onerror = () => onNotify("Could not read the selected image.");
     reader.readAsDataURL(file);
   }
 
@@ -211,7 +209,7 @@ export default function AdminDashboard({
   async function saveEvent(event) {
     event.preventDefault();
     if (!form.pricePerPerson && !form.pricePerCouple) {
-      onNotify("Per person ya per couple me se kam se kam ek price add karein.");
+      onNotify("Please add at least one price: per person or per couple.");
       return;
     }
     const pricePerPerson = form.pricePerPerson ? Number(form.pricePerPerson) : undefined;
@@ -280,7 +278,7 @@ export default function AdminDashboard({
   async function deleteEvent(id) {
     const confirmed = await onConfirm({
       title: "Delete event",
-      message: "Is event ko permanently delete karna hai? Booking history wale events delete nahi honge.",
+      message: "Permanently delete this event? Events with booking history cannot be deleted.",
       confirmLabel: "DELETE",
       cancelLabel: "KEEP EVENT",
     });
@@ -298,7 +296,7 @@ export default function AdminDashboard({
     const label = nextStatus === "confirmed" ? "Confirmed" : "Failed";
     const confirmed = await onConfirm({
       title: `Mark as ${label}`,
-      message: `Pass ${booking.passId} ka status "${booking.status}" se "${nextStatus}" karna hai?`,
+      message: `Change status for pass ${booking.passId} from "${booking.status}" to "${nextStatus}"?`,
       confirmLabel: `MARK ${label.toUpperCase()}`,
       cancelLabel: "CANCEL",
     });
@@ -332,7 +330,7 @@ export default function AdminDashboard({
               Admin <em className="text-gold font-normal italic">dashboard.</em>
             </h1>
             <p className="text-[12.5px] text-mute mt-1">
-              Events, bookings aur users yahan se manage karein.
+              Manage your events, bookings, and registered users from here.
             </p>
           </div>
 
@@ -413,7 +411,7 @@ export default function AdminDashboard({
             <input
               type="search"
               className="field !mt-0 flex-1 min-w-0 text-[12.5px] !py-2.5"
-              placeholder="Search event, city ya category…"
+              placeholder="Search event, city, or category…"
               value={eventSearch}
               onChange={(e) => setEventSearch(e.target.value)}
             />
@@ -525,7 +523,10 @@ export default function AdminDashboard({
               </Field>
 
               {form.images.map((image, index) => (
-                <Field key={index} label="Event image (Optional · 16:9 crop · JPG, PNG, WebP)">
+                <Field key={index} label="Event image (Optional · 16:9 ratio · 1200 × 675 px)">
+                  <span className="block mt-1 text-[10.5px] font-normal normal-case tracking-normal text-gold/90">
+                    Displayed in 16:9 ratio (1200 × 675 px) on public event cards and modal · JPG, PNG, or WebP, max 2 MB.
+                  </span>
                   {image && (
                     <img
                       src={image}
@@ -543,22 +544,13 @@ export default function AdminDashboard({
                     }}
                   />
                   {image && (
-                    <div className="flex items-center gap-2 mt-2">
-                      <button
-                        className="rounded-full border border-gold/45 bg-gold/10 px-3 py-1 text-[10.5px] font-bold text-gold"
-                        type="button"
-                        onClick={() => setCropState({ index, src: image })}
-                      >
-                        Crop image
-                      </button>
-                      <button
-                        className="rounded-full border border-line px-3 py-1 text-[10.5px] font-bold text-[#ef9c91]"
-                        type="button"
-                        onClick={() => updateImage(index, "")}
-                      >
-                        Remove image
-                      </button>
-                    </div>
+                    <button
+                      className="mt-2 rounded-full border border-line px-3 py-1 text-[10.5px] font-bold text-[#ef9c91]"
+                      type="button"
+                      onClick={() => updateImage(index, "")}
+                    >
+                      Remove image
+                    </button>
                   )}
                 </Field>
               ))}
@@ -607,7 +599,7 @@ export default function AdminDashboard({
                 </Field>
               </div>
               <p className="text-[10.5px] text-mute mt-1.5">
-                Per person ya per couple me se kam se kam ek price compulsory hai.
+                At least one price (per person or per couple) is required.
               </p>
 
               <div className="grid grid-cols-2 gap-2.5">
@@ -694,7 +686,7 @@ export default function AdminDashboard({
           </div>
 
           {loading && !events.length ? (
-            <div className="py-12 text-center text-[12.5px] text-mute">Events load ho rahe hain…</div>
+            <div className="py-12 text-center text-[12.5px] text-mute">Loading events…</div>
           ) : filteredEvents.length ? (
             <div className="space-y-3">
               {filteredEvents.map((event) => (
@@ -769,7 +761,7 @@ export default function AdminDashboard({
             </div>
           ) : (
             <div className="py-12 text-center text-[12.5px] text-mute rounded-2xl border border-line bg-card">
-              Koi matching event nahi mila.
+              No matching events found.
             </div>
           )}
         </div>
@@ -782,7 +774,7 @@ export default function AdminDashboard({
             <input
               type="search"
               className="field !mt-0 flex-1 min-w-0 text-[12.5px] !py-2.5"
-              placeholder="Search Pass ID, user, phone ya event…"
+              placeholder="Search Pass ID, user, phone, or event…"
               value={bookingSearch}
               onChange={(e) => setBookingSearch(e.target.value)}
             />
@@ -809,7 +801,7 @@ export default function AdminDashboard({
           </div>
 
           {loading && !bookings.length ? (
-            <div className="py-12 text-center text-[12.5px] text-mute">Bookings load ho rahi hain…</div>
+            <div className="py-12 text-center text-[12.5px] text-mute">Loading bookings…</div>
           ) : filteredBookings.length ? (
             <div className="space-y-2.5">
               {filteredBookings.map((booking) => {
@@ -904,7 +896,7 @@ export default function AdminDashboard({
             </div>
           ) : (
             <div className="py-12 text-center text-[12.5px] text-mute rounded-2xl border border-line bg-card">
-              Koi matching booking nahi mili.
+              No matching bookings found.
             </div>
           )}
         </div>
@@ -917,7 +909,7 @@ export default function AdminDashboard({
             <input
               type="search"
               className="field !mt-0 flex-1 min-w-0 text-[12.5px] !py-2.5"
-              placeholder="Search name, email ya phone…"
+              placeholder="Search name, email, or phone…"
               value={userSearch}
               onChange={(e) => setUserSearch(e.target.value)}
             />
@@ -927,7 +919,7 @@ export default function AdminDashboard({
           </div>
 
           {loading && !users.length ? (
-            <div className="py-12 text-center text-[12.5px] text-mute">Users load ho rahe hain…</div>
+            <div className="py-12 text-center text-[12.5px] text-mute">Loading users…</div>
           ) : filteredUsers.length ? (
             <div className="space-y-2.5">
               {filteredUsers.map((member) => {
@@ -982,20 +974,10 @@ export default function AdminDashboard({
             </div>
           ) : (
             <div className="py-12 text-center text-[12.5px] text-mute rounded-2xl border border-line bg-card">
-              Koi matching user nahi mila.
+              No matching users found.
             </div>
           )}
         </div>
-      )}
-      {cropState && (
-        <ImageCropModal
-          imageSrc={cropState.src}
-          onCancel={() => setCropState(null)}
-          onCrop={(croppedUrl) => {
-            updateImage(cropState.index, croppedUrl);
-            setCropState(null);
-          }}
-        />
       )}
     </section>
   );

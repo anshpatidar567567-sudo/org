@@ -10,12 +10,12 @@ export async function api(path, options = {}, token) {
   try {
     response = await fetch(`${API_BASE}${path}`, { ...options, headers });
   } catch {
-    throw new Error(`Backend se connection nahi ho raha. API check karein: ${API_BASE}`);
+    throw new Error(`Unable to connect to the server. Please check the API: ${API_BASE}`);
   }
 
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const error = new Error(payload.error?.message || "Request complete nahi ho saki.");
+    const error = new Error(payload.error?.message || "Unable to complete the request.");
     error.status = response.status;
     throw error;
   }

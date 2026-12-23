@@ -331,7 +331,7 @@ export default function App() {
   const signOut = () => {
     askConfirmation({
       title: "Sign out",
-      message: "Kya aap Secret Service se sign out karna chahte hain?",
+      message: "Are you sure you want to sign out of Secret Service?",
       confirmLabel: "SIGN OUT",
     }).then((confirmed) => {
       if (!confirmed) return;
@@ -514,7 +514,7 @@ export default function App() {
 
         <section className={`view${activeView === "home" ? " on" : ""}`} id="home">
           <h1>Secret circles. <em>Curated nights.</em></h1>
-          <p className="sub">Vetted couples interactions, stranger meetups aur close-circle gatherings. Location sirf confirmed guests ko milti hai.</p>
+          <p className="sub">Curated couples evenings, singles meetups, and close-circle gatherings. Venue details are shared only with confirmed guests.</p>
           <div className="chips">
             {categories.map((item) => (
               <button
@@ -565,7 +565,7 @@ export default function App() {
                 ))}
                 {eventsHasMore && (
                   <div ref={loadMoreSentinelRef} className="empty" style={{ padding: "18px 10px" }}>
-                    {eventsLoadingMore ? "Aur events load ho rahe hain..." : (
+                    {eventsLoadingMore ? "Loading more events..." : (
                       <button
                         className="secondary"
                         type="button"
@@ -581,8 +581,8 @@ export default function App() {
               <div className="rounded-2xl border border-line bg-card py-12 px-4 text-center text-[13px] text-mute space-y-3">
                 <p>
                   {city !== "All" || category !== "All"
-                    ? <>Is filter ke liye abhi koi event nahi hai.<br />Doosri city ya category try karein.</>
-                    : "Abhi koi public event listed nahi hai."}
+                    ? <>No events match this filter yet.<br />Try another city or category.</>
+                    : "No public events are listed right now."}
                 </p>
                 {(city !== "All" || category !== "All") && (
                   <button
@@ -602,7 +602,7 @@ export default function App() {
           <div className="member">
             <div className="caps text-gold">Secret Service Inner Circle</div>
             <h2>Membership by referral only</h2>
-            <p className="sub">Secret gatherings par priority access aur verified profile badge.</p>
+            <p className="sub">Priority access to private gatherings and a verified member badge.</p>
             <button className="cta !py-3.5 !rounded-xl !text-[12px]" type="button" disabled>
               {user ? "MEMBERSHIP APPLICATIONS COMING SOON" : "APPLY FOR VETTING"}
             </button>
@@ -624,39 +624,39 @@ export default function App() {
 
         <section className={`view${activeView === "rules" ? " on" : ""}`} id="rules">
           <h1>Circle <em>etiquette.</em></h1>
-          <p className="sub">Har member ki safety, privacy aur smooth experience ke liye ye rules follow karna zaroori hai.</p>
+          <p className="sub">Please follow these guidelines to keep every gathering safe, private, and welcoming.</p>
 
           <div className="mt-5 space-y-2.5">
             {[
               [
                 "01",
                 "21+ Verified Entry",
-                "Sirf 21+ adults allowed hain. Gate par valid government photo ID aur confirmed digital QR pass verify kiya jayega.",
+                "Only adults aged 21 and above are allowed. A valid government photo ID and confirmed digital QR pass will be verified at the gate.",
               ],
               [
                 "02",
                 "Strict Consent & Discretion",
-                "No phones, photos ya videos allowed inside. Bina explicit consent ke kisi se interaction ya touch strictly prohibited hai.",
+                "No phones, photos, or videos are allowed inside. Any interaction or touch without explicit consent is strictly prohibited.",
               ],
               [
                 "03",
                 "Curated Guest List",
-                "Couples aur singles ka balanced ratio maintain kiya jata hai. Unruly ya disrespectful behavior par permanent ban hoga.",
+                "We maintain a balanced ratio of couples and singles. Disrespectful or unruly behavior will result in a permanent ban.",
               ],
               [
                 "04",
                 "Secret Venue Protocol",
-                "Booking confirm hone ke baad exact venue location ke liye Telegram par message karein. Location kisi ke saath share na karein.",
+                "After your booking is confirmed, message us on Telegram for the exact venue location. Do not share the location with anyone else.",
               ],
               [
                 "05",
                 "Non-Transferable Pass",
-                "Har pass sirf booked member ke liye valid hai. Duplicate QR ya unauthorised resale par entry deny ki jayegi.",
+                "Each pass is valid only for the booked member. Duplicate QR codes or unauthorized resales will be denied entry.",
               ],
               [
                 "06",
                 "Booking & Payment Policy",
-                "Pass sirf confirmed online payment ke baad valid hota hai. Booking event se 1 din pehle raat 12:00 baje close ho jati hai.",
+                "A pass is valid only after confirmed online payment. Bookings close at 12:00 AM one day before the event.",
               ],
             ].map(([num, title, desc]) => (
               <div
@@ -678,7 +678,7 @@ export default function App() {
             <div className="min-w-0">
               <span className="caps block text-[9px] text-gold">Need Help?</span>
               <p className="text-[12px] text-[#d5d0c7] leading-snug mt-1">
-                Venue location, pass verification ya kisi bhi query ke liye Telegram par contact karein.
+                Contact us on Telegram for venue location, pass verification, or any questions.
               </p>
             </div>
             <a

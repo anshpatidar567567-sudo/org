@@ -211,7 +211,7 @@ export default function EventModal({
             <button
               className="w-9 h-9 rounded-lg bg-[#222228] text-[18px] font-semibold flex items-center justify-center disabled:opacity-35 disabled:cursor-not-allowed"
               type="button"
-              aria-label="Kam passes"
+              aria-label="Decrease passes"
               disabled={!canBook || quantity <= 1}
               onClick={() => onQuantityChange(Math.max(1, quantity - 1))}
             >
@@ -223,7 +223,7 @@ export default function EventModal({
             <button
               className="w-9 h-9 rounded-lg bg-[#222228] text-[18px] font-semibold flex items-center justify-center disabled:opacity-35 disabled:cursor-not-allowed"
               type="button"
-              aria-label="Zyada passes"
+              aria-label="Increase passes"
               disabled={!canBook || quantity >= maxQuantity}
               onClick={() =>
                 onQuantityChange(Math.min(maxQuantity, quantity + 1))
@@ -272,13 +272,13 @@ export default function EventModal({
           </button>
 
           <p className="text-[10px] text-mute text-center mt-2 leading-snug">
-            Booking confirm karne ke liye LGPay se online payment zaroori hai.
+            Online payment is required to confirm your booking.
           </p>
 
           <div className="mt-2 pb-[env(safe-area-inset-bottom)] flex items-center justify-between gap-2.5 rounded-xl border border-[#d9b77a35] bg-[#d9b77a0b] px-3 py-2">
             <p className="text-[10px] leading-snug text-[#c9c5bd] flex-1">
-              Booking confirm hone ke baad venue ke liye Telegram par message
-              karein.
+              After your booking is confirmed, message us on Telegram for the
+              exact venue location.
             </p>
             <a
               className="venue-info-telegram shrink-0 !min-h-[30px] !px-2.5 !py-1 !text-[9.5px]"

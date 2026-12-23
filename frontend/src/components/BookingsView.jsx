@@ -43,14 +43,14 @@ export default function BookingsView({ active, user, bookings, error, onSignIn, 
       if (!passElement) throw new Error("Pass preview is not available.");
       await document.fonts?.ready;
 
-      // Screen par pass ka jo size hai, wahi capture me lock karenge
+      // Lock the on-screen pass dimensions during capture
       const width = passElement.offsetWidth;
       const height = passElement.offsetHeight;
 
       const canvas = await html2canvas(passElement, {
         scale: 3,
         useCORS: true,
-        backgroundColor: null, // card ke bahar koi extra colour fill nahi hoga
+        backgroundColor: null, // keep background transparent outside the card
         logging: false,
         onclone: (_clonedDocument, clonedPass) => {
           Object.assign(clonedPass.style, {
@@ -76,7 +76,7 @@ export default function BookingsView({ active, user, bookings, error, onSignIn, 
       pdf.setFillColor(15, 15, 17);
       pdf.rect(0, 0, 210, 297, "F");
 
-      // PDF ka ratio canvas se lo (stretch nahi hoga), aur page ke andar fit rakho
+      // Keep PDF aspect ratio from the canvas so it does not stretch
       const ratio = canvas.height / canvas.width;
       const passWidth = Math.min(170, 277 / ratio);
       const passHeight = passWidth * ratio;
@@ -170,7 +170,7 @@ export default function BookingsView({ active, user, bookings, error, onSignIn, 
         </div>
       ) : !visibleBookings.length ? (
         <div className="rounded-2xl border border-line bg-card py-10 px-4 text-center text-[12.5px] text-mute mt-3">
-          Is filter me abhi koi pass nahi hai.
+          No passes found for this filter.
         </div>
       ) : (
         <div className="space-y-3 mt-2">
@@ -238,7 +238,7 @@ export default function BookingsView({ active, user, bookings, error, onSignIn, 
                     onClick={async () => {
                       const confirmed = await onConfirm({
                         title: "Cancel request",
-                        message: "Is pending booking request ko cancel karna hai?",
+                        message: "Cancel this pending booking request?",
                         confirmLabel: "CANCEL REQUEST",
                       });
                       if (confirmed) runAction(booking._id, onCancel);
